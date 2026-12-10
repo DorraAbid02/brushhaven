@@ -1,0 +1,66 @@
+name: Build & Release BrushHaven APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_tag:
+        description: 'Release tag name'
+        required: false
+        default: 'v1.0.0'
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build_release_apk:
+    name: Build Android Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze & run widget tests
+        run: |
+          flutter analyze
+          flutter test
+
+      - name: Build Android Release APK
+        run: flutter build apk --release
+
+      - name: Prepare named APK artifact
+        run: cp build/app/outputs/flutter-apk/app-release.apk BrushHaven-release.apk
+
+      - name: Upload APK workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BrushHaven-release-apk
+          path: BrushHaven-release.apk
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.version_tag || 'v1.0.0' }}
+          name: BrushHaven ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.version_tag || 'v1.0.0' }}
+          body: |
+            Standalone Android release APK for **BrushHaven**.
+            Download `BrushHaven-release.apk` below directly on your Android phone and tap to install (no USB cable needed).
+          files: BrushHaven-release.apk
