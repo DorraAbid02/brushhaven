@@ -12,6 +12,7 @@ import 'daily_challenge_tab.dart';
 import 'events_tab.dart';
 import 'gallery_tab.dart';
 import 'home_hub_tab.dart';
+import 'stories_tab.dart';
 
 class MainShellScreen extends StatefulWidget {
   const MainShellScreen({
@@ -86,19 +87,36 @@ class _MainShellScreenState extends State<MainShellScreen> {
         onOpenStudio: _openStudio,
         onSwitchTab: (idx) => setState(() => _tabIndex = idx),
       ),
+      StoriesTab(
+        appState: widget.appState,
+        canvasController: widget.canvasController,
+        themeController: widget.themeController,
+        atmosphere: widget.atmosphere,
+        onStartStoryChapter: ({
+          required int pageIndex,
+          required String sourceTag,
+          required AppSwatch initialSwatch,
+        }) =>
+            _openStudio(
+          pageIndex: pageIndex,
+          sourceTag: sourceTag,
+          initialSwatch: initialSwatch,
+        ),
+        onOpenAccount: () => setState(() => _tabIndex = 5),
+      ),
       DailyChallengeTab(
         appState: widget.appState,
         themeController: widget.themeController,
         atmosphere: widget.atmosphere,
         onStartChallenge: _openStudio,
-        onOpenAccount: () => setState(() => _tabIndex = 4),
+        onOpenAccount: () => setState(() => _tabIndex = 5),
       ),
       EventsTab(
         appState: widget.appState,
         themeController: widget.themeController,
         atmosphere: widget.atmosphere,
         onOpenEventStudio: _openStudio,
-        onOpenAccount: () => setState(() => _tabIndex = 4),
+        onOpenAccount: () => setState(() => _tabIndex = 5),
       ),
       GalleryTab(
         appState: widget.appState,
@@ -106,7 +124,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
         themeController: widget.themeController,
         atmosphere: widget.atmosphere,
         onOpenPageInStudio: (pageIndex) => _openStudio(pageIndex: pageIndex),
-        onOpenAccount: () => setState(() => _tabIndex = 4),
+        onOpenAccount: () => setState(() => _tabIndex = 5),
       ),
       AccountSettingsTab(
         appState: widget.appState,
@@ -149,39 +167,56 @@ class _MainShellScreenState extends State<MainShellScreen> {
               ),
             )
           : null,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tabIndex,
-        backgroundColor: colors.surface,
-        surfaceTintColor: Colors.transparent,
-        indicatorColor: colors.accent.withValues(alpha: 0.16),
-        onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home_rounded),
-            label: 'Home',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.local_fire_department_outlined),
-            selectedIcon: Icon(Icons.local_fire_department_rounded),
-            label: 'Daily',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.celebration_outlined),
-            selectedIcon: Icon(Icons.celebration_rounded),
-            label: 'Events',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.photo_library_outlined),
-            selectedIcon: Icon(Icons.photo_library_rounded),
-            label: 'Gallery',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline_rounded),
-            selectedIcon: Icon(Icons.person_rounded),
-            label: 'Settings',
-          ),
-        ],
+      bottomNavigationBar: NavigationBarTheme(
+        data: NavigationBarThemeData(
+          labelTextStyle: WidgetStateProperty.resolveWith((states) {
+            final selected = states.contains(WidgetState.selected);
+            return TextStyle(
+              fontSize: 10.5,
+              fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+              color: selected ? colors.accent : colors.textSecondary,
+            );
+          }),
+        ),
+        child: NavigationBar(
+          selectedIndex: _tabIndex,
+          backgroundColor: colors.surface,
+          surfaceTintColor: Colors.transparent,
+          indicatorColor: colors.accent.withValues(alpha: 0.16),
+          onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home_rounded),
+              label: 'Home',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.auto_stories_outlined),
+              selectedIcon: Icon(Icons.auto_stories_rounded),
+              label: 'Stories',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.local_fire_department_outlined),
+              selectedIcon: Icon(Icons.local_fire_department_rounded),
+              label: 'Daily',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.celebration_outlined),
+              selectedIcon: Icon(Icons.celebration_rounded),
+              label: 'Events',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.photo_library_outlined),
+              selectedIcon: Icon(Icons.photo_library_rounded),
+              label: 'Gallery',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.person_outline_rounded),
+              selectedIcon: Icon(Icons.person_rounded),
+              label: 'Settings',
+            ),
+          ],
+        ),
       ),
     );
   }

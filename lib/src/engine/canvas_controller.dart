@@ -45,6 +45,7 @@ class ColoringCanvasController extends ChangeNotifier {
 
   int _pageIndex = 0;
   bool _isLoadingPage = true;
+  bool _disposed = false;
   bool _stayInsideLines = true;
 
   BrushCategory _selectedCategory = BrushCategory.basic;
@@ -73,6 +74,7 @@ class ColoringCanvasController extends ChangeNotifier {
   );
   final List<AppSwatch> _customSwatches =
       List.of(PalettesData.initialCustomSwatches);
+  final List<SwatchPalette> _customPalettes = [];
   final List<AppSwatch> _recentSwatches = [];
   List<BrushTool> _favoriteTools = const [
     BrushTool.fillBucket,
@@ -132,12 +134,15 @@ class ColoringCanvasController extends ChangeNotifier {
   SwatchPalette get activePalette => _activePalette;
 
   List<AppSwatch> get customSwatches => List.unmodifiable(_customSwatches);
+  List<SwatchPalette> get customPalettes => List.unmodifiable(_customPalettes);
   StrokeData? get activeStroke => _activeStroke;
   Offset? get eyedropperPoint => _eyedropperPoint;
   Color? get eyedropperColor => _eyedropperColor;
 
   PreparedPageArt? get currentArt => _preparedArts[_pageIndex];
+  PreparedPageArt? preparedArtForPage(int index) => _preparedArts[index];
   ui.Image? get currentLayerImage => _pageHistories[_pageIndex]?.currentLayer;
+  ui.Image? layerForPage(int index) => _pageHistories[index]?.currentLayer;
 
   bool get canUndo => (_pageHistories[_pageIndex]?.undoStack.isNotEmpty) ?? false;
   bool get canRedo => (_pageHistories[_pageIndex]?.redoStack.isNotEmpty) ?? false;
@@ -268,6 +273,10 @@ class ColoringCanvasController extends ChangeNotifier {
       page,
       SeasonalAtmosphereProvider.resolveCurrentSeason(),
     );
+    if (page.isStoryScene && _activePalette.swatches.isNotEmpty) {
+      _baseSwatch = _activePalette.swatches.first;
+      _toneShift = 0.0;
+    }
 
     final existing = _preparedArts.remove(index);
     if (existing != null) {
@@ -290,6 +299,11 @@ class ColoringCanvasController extends ChangeNotifier {
       assetPath: page.assetPath,
     );
 
+    if (_disposed) {
+      art.dispose();
+      return;
+    }
+
     if (_preparedArts.length >= _maxPreparedArtCache) {
       final oldestKey = _preparedArts.keys.first;
       if (oldestKey != _pageIndex) {
@@ -298,7 +312,7 @@ class ColoringCanvasController extends ChangeNotifier {
     }
     _preparedArts[index] = art;
 
-    if (_pageIndex == index) {
+    if (_pageIndex == index && !_disposed) {
       _isLoadingPage = false;
       if (_selectedTool.isBlendTool) {
         _refreshBlendPixelsCache();
@@ -471,13 +485,105 @@ class ColoringCanvasController extends ChangeNotifier {
 
   void addCustomAppSwatch(AppSwatch swatch) {
     _customSwatches.insert(0, swatch);
-    if (_customSwatches.length > 24) {
+    if (_customSwatches.length > 36) {
       _customSwatches.removeLast();
     }
     selectSwatch(
       swatch,
       palette: SwatchPalette(title: 'Custom Studio', swatches: _customSwatches),
     );
+  }
+
+  /// Returns editable palettes for the Artist Mixer's "Add to Palette" picker.
+  List<SwatchPalette> availableTargetPalettes() {
+    final seen = <String>{};
+    final out = <SwatchPalette>[];
+
+    void addUnique(SwatchPalette p) {
+      if (seen.add(p.title)) out.add(p);
+    }
+
+    addUnique(_activePalette);
+    for (final cp in _customPalettes) {
+      addUnique(cp);
+    }
+    addUnique(
+      SwatchPalette(
+        title: 'Custom Studio',
+        swatches: List.unmodifiable(_customSwatches),
+      ),
+    );
+    for (final section in PalettesData.curatedComboSections) {
+      for (final pal in section.palettes) {
+        addUnique(pal);
+      }
+    }
+    return out;
+  }
+
+  /// Saves a finger-mixed swatch into `_customSwatches` AND adds it to either:
+  /// - a brand-new palette (`createNewPalette: true`),
+  /// - the current existing `_activePalette`, or
+  /// - another chosen palette (`targetPaletteTitle`).
+  SwatchPalette addMixedSwatchToPalette({
+    required AppSwatch swatch,
+    String? targetPaletteTitle,
+    bool createNewPalette = false,
+    String? newPaletteName,
+  }) {
+    if (!_customSwatches.any((s) => s.primaryColor == swatch.primaryColor)) {
+      _customSwatches.insert(0, swatch);
+      if (_customSwatches.length > 36) {
+        _customSwatches.removeLast();
+      }
+    }
+
+    SwatchPalette updated;
+    if (createNewPalette) {
+      final cleaned = (newPaletteName ?? '').trim();
+      final title = cleaned.isEmpty
+          ? 'Mixed Palette ${_customPalettes.length + 1}'
+          : cleaned;
+      final existingIdx = _customPalettes.indexWhere((p) => p.title == title);
+      if (existingIdx >= 0) {
+        final prev = _customPalettes[existingIdx];
+        updated = SwatchPalette(
+          title: prev.title,
+          swatches: [...prev.swatches, swatch],
+        );
+        _customPalettes[existingIdx] = updated;
+      } else {
+        updated = SwatchPalette(title: title, swatches: [swatch]);
+        _customPalettes.insert(0, updated);
+      }
+    } else {
+      final wantedTitle = targetPaletteTitle ?? _activePalette.title;
+      if (wantedTitle == 'Custom Studio') {
+        updated = SwatchPalette(
+          title: 'Custom Studio',
+          swatches: List.unmodifiable(_customSwatches),
+        );
+      } else {
+        final allCandidates = availableTargetPalettes();
+        final base = allCandidates.firstWhere(
+          (p) => p.title == wantedTitle,
+          orElse: () => _activePalette,
+        );
+        updated = SwatchPalette(
+          title: base.title,
+          swatches: [...base.swatches, swatch],
+        );
+        final cpIdx = _customPalettes.indexWhere((p) => p.title == base.title);
+        if (cpIdx >= 0) {
+          _customPalettes[cpIdx] = updated;
+        } else {
+          _customPalettes.insert(0, updated);
+        }
+      }
+    }
+
+    selectSwatch(swatch, palette: updated);
+    return updated;
   }
 
   void addCustomSwatch(Color color) {
@@ -787,8 +893,12 @@ class ColoringCanvasController extends ChangeNotifier {
     }
 
     final picture = recorder.endRecording();
-    final nextImage = picture.toImageSync(w, h);
+    final nextImage = await picture.toImage(w, h);
     picture.dispose();
+    if (_disposed) {
+      nextImage.dispose();
+      return;
+    }
 
     _pushUndoAndSetLayer(history, nextImage);
     triggerHaptic();
@@ -913,7 +1023,7 @@ class ColoringCanvasController extends ChangeNotifier {
     );
     canvas.drawImage(art.outlineOverlay, Offset.zero, Paint());
     final picture = recorder.endRecording();
-    final img = picture.toImageSync(w, h);
+    final img = await picture.toImage(w, h);
     picture.dispose();
     final byteData = await img.toByteData(format: ui.ImageByteFormat.png);
     img.dispose();
@@ -972,6 +1082,7 @@ class ColoringCanvasController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     for (final art in _preparedArts.values) {
       art.dispose();
     }

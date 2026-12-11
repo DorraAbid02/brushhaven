@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import '../data/coloring_pages.dart';
 import '../engine/app_state_controller.dart';
@@ -7,6 +6,7 @@ import '../models/app_models.dart';
 import '../theme/app_theme.dart';
 import '../theme/seasonal_atmosphere.dart';
 import '../widgets/gallery/artwork_grid_card.dart';
+import '../widgets/saved_artwork_image.dart';
 import '../widgets/workspace/atelier_header_bar.dart';
 
 class GalleryTab extends StatefulWidget {
@@ -104,17 +104,21 @@ class _GalleryTabState extends State<GalleryTab> {
               const SizedBox(height: 8),
               ClipRRect(
                 borderRadius: BorderRadius.circular(14),
-                child: Image.file(
-                  File(item.imagePath),
+                child: SizedBox(
                   height: 300,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) => Container(
-                    height: 200,
-                    color: colors.surfaceMuted,
-                    alignment: Alignment.center,
-                    child: Text(
-                      'Image preview unavailable',
-                      style: TextStyle(color: colors.textSecondary),
+                  child: buildSavedArtworkImage(
+                    imagePath: item.imagePath,
+                    memoryBytes:
+                        widget.appState.getInMemoryArtworkBytes(item.id),
+                    fit: BoxFit.contain,
+                    fallbackBuilder: (_) => Container(
+                      height: 200,
+                      color: colors.surfaceMuted,
+                      alignment: Alignment.center,
+                      child: Text(
+                        'Image preview unavailable',
+                        style: TextStyle(color: colors.textSecondary),
+                      ),
                     ),
                   ),
                 ),
@@ -175,7 +179,7 @@ class _GalleryTabState extends State<GalleryTab> {
                   segments: [
                     ButtonSegment<bool>(
                       value: true,
-                      label: Text('Library (${ColoringPages.all.length})'),
+                      label: Text('Library (${ColoringPages.libraryPages.length})'),
                       icon: const Icon(Icons.auto_stories_rounded, size: 18),
                     ),
                     ButtonSegment<bool>(
@@ -420,15 +424,20 @@ class _GalleryTabState extends State<GalleryTab> {
                                 Expanded(
                                   child: ClipRRect(
                                     borderRadius: BorderRadius.circular(12),
-                                    child: SizedBox.expand(
-                                      child: Image.file(
-                                        File(item.imagePath),
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (_, _, _) => ColoredBox(
-                                          color: colors.surfaceMuted,
-                                          child: Icon(
-                                            Icons.broken_image_outlined,
-                                            color: colors.textSecondary,
+                                    child: ColoredBox(
+                                      color: Colors.white,
+                                      child: SizedBox.expand(
+                                        child: buildSavedArtworkImage(
+                                          imagePath: item.imagePath,
+                                          memoryBytes: widget.appState
+                                              .getInMemoryArtworkBytes(item.id),
+                                          fit: BoxFit.contain,
+                                          fallbackBuilder: (_) => ColoredBox(
+                                            color: colors.surfaceMuted,
+                                            child: Icon(
+                                              Icons.broken_image_outlined,
+                                              color: colors.textSecondary,
+                                            ),
                                           ),
                                         ),
                                       ),

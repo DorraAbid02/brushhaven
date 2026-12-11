@@ -69,6 +69,10 @@ flutter:
   assets:
     - assets/coloring_pages/
     - assets/icon/
+    - assets/stories/barnaby_bakery/
+    - assets/stories/alchemist_sanctuary/
+    - assets/stories/clockwork_reef/
+    - assets/stories/thornwood_whispers/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

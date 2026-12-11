@@ -104,14 +104,18 @@ class FloodFillEngine {
       final g = rgba[offset + 1];
       final b = rgba[offset + 2];
       final lum = (r + g + b) ~/ 3;
-      final inkAlpha = (255 - lum).clamp(0, 255);
+      // Treat warm/off-white paper backgrounds (lum >= 225) as fully transparent
+      // while preserving crisp dark line-art ink and smooth anti-aliased edges.
+      final inkAlpha = lum >= 225
+          ? 0
+          : ((225 - lum) * 255 ~/ 175).clamp(0, 255);
 
       inkRgba[offset] = 18;
       inkRgba[offset + 1] = 18;
       inkRgba[offset + 2] = 22;
       inkRgba[offset + 3] = inkAlpha;
 
-      wallMask[i] = inkAlpha >= 170 ? 1 : 0;
+      wallMask[i] = lum <= 145 ? 1 : 0;
     }
 
     final regionIds = _computeConnectedRegions(wallMask, width, height);

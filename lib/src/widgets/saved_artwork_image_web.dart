@@ -1,0 +1,18 @@
+import 'dart:typed_data';
+import 'package:material_ui/material_ui.dart';
+
+Widget buildSavedArtworkImage({
+  required String imagePath,
+  required Uint8List? memoryBytes,
+  required BoxFit fit,
+  required Widget Function(BuildContext context) fallbackBuilder,
+}) {
+  if (memoryBytes != null) {
+    return Image.memory(
+      memoryBytes,
+      fit: fit,
+      errorBuilder: (ctx, _, _) => fallbackBuilder(ctx),
+    );
+  }
+  return Builder(builder: fallbackBuilder);
+}

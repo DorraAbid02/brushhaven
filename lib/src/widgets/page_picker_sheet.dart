@@ -67,7 +67,7 @@ class _PagePickerSheetState extends State<PagePickerSheet> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'Coloring Pages (${ColoringPages.all.length})',
+                        'Coloring Pages (${ColoringPages.libraryPages.length})',
                         style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w800,

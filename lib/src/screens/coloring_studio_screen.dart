@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../data/stories_data.dart';
 import '../engine/app_state_controller.dart';
 import '../engine/canvas_controller.dart';
 import '../theme/art_desk_theme.dart';
@@ -8,6 +9,7 @@ import '../widgets/swatches_sheet.dart';
 import '../widgets/top_toolbar.dart';
 import '../widgets/workspace/export_share_sheet.dart';
 import '../widgets/workspace/left_edge_sliders.dart';
+import '../widgets/workspace/story_inspo_sheet.dart';
 import '../widgets/workspace/tactile_bottom_dock.dart';
 
 /// Main coloring workspace (75-80% unobstructed canvas) unified under AppThemeController.
@@ -39,6 +41,7 @@ class _ColoringStudioScreenState extends State<ColoringStudioScreen> {
   late final TransformationController _transformationController;
   bool _isSaving = false;
   bool _hideUi = false;
+  bool _isExitDialogOpen = false;
 
   @override
   void initState() {
@@ -65,6 +68,65 @@ class _ColoringStudioScreenState extends State<ColoringStudioScreen> {
     );
   }
 
+  Future<void> _confirmExitStudio(AppThemeColors colors) async {
+    if (_isExitDialogOpen || widget.canvasController.activeStroke != null) {
+      return;
+    }
+    _isExitDialogOpen = true;
+    final action = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: colors.surface,
+        title: Text(
+          'Leave Coloring Studio?',
+          style: TextStyle(
+            color: colors.textPrimary,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        content: Text(
+          'Your current artwork stays cached while the app is open, or you can save it to your Gallery before leaving.',
+          style: TextStyle(fontSize: 13, color: colors.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            key: const ValueKey('btn_studio_exit_discard'),
+            onPressed: () => Navigator.pop(ctx, 'exit'),
+            child: const Text('Exit'),
+          ),
+          OutlinedButton(
+            key: const ValueKey('btn_studio_save_and_exit'),
+            onPressed: () => Navigator.pop(ctx, 'save_exit'),
+            child: const Text('Save & Exit'),
+          ),
+          FilledButton(
+            key: const ValueKey('btn_studio_keep_coloring'),
+            onPressed: () => Navigator.pop(ctx, 'stay'),
+            style: FilledButton.styleFrom(backgroundColor: colors.accent),
+            child: const Text('Keep Coloring'),
+          ),
+        ],
+      ),
+    );
+    _isExitDialogOpen = false;
+    if (!mounted) return;
+    if (action == 'exit') {
+      Navigator.of(context).pop();
+    } else if (action == 'save_exit') {
+      final bytes = await widget.canvasController.exportCompositePngBytes();
+      if (bytes != null) {
+        final page = widget.canvasController.currentPage;
+        await widget.appState.saveArtworkToGallery(
+          pngBytes: bytes,
+          pageIndex: widget.canvasController.pageIndex,
+          pageTitle: page.title,
+          sourceTag: widget.sourceTag,
+        );
+      }
+      if (mounted) Navigator.of(context).pop();
+    }
+  }
+
   void _openPagePicker(AppThemeColors colors) {
     showModalBottomSheet<void>(
       context: context,
@@ -77,6 +139,31 @@ class _ColoringStudioScreenState extends State<ColoringStudioScreen> {
         onSelectPage: (index) {
           _transformationController.value = Matrix4.identity();
           widget.canvasController.selectPage(index);
+        },
+      ),
+    );
+  }
+
+  void _openStoryInspoSheet(
+    StoryChapterDef chapter,
+    AppThemeColors colors,
+  ) {
+    final book = StoriesData.bookForId(chapter.storyId);
+    if (book == null) return;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => StoryInspoSheet(
+        chapter: chapter,
+        book: book,
+        controller: widget.canvasController,
+        colors: colors,
+        onJumpToChapter: (nextChapter) {
+          _transformationController.value = Matrix4.identity();
+          widget.canvasController.selectPage(
+            pageIndexForStoryChapter(nextChapter),
+          );
         },
       ),
     );
@@ -177,9 +264,18 @@ class _ColoringStudioScreenState extends State<ColoringStudioScreen> {
         final colors = widget.themeController?.colors ?? settings.deskColors;
         final season = widget.atmosphere?.season ?? settings.currentSeason;
         final mode = settings.workspaceMode;
+        final storyChapter =
+            StoriesData.chapterForPageId(widget.canvasController.currentPage.id);
 
-        return Scaffold(
-          backgroundColor: colors.background,
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) {
+              _confirmExitStudio(colors);
+            }
+          },
+          child: Scaffold(
+            backgroundColor: colors.background,
           body: Stack(
             children: [
               Column(
@@ -193,7 +289,7 @@ class _ColoringStudioScreenState extends State<ColoringStudioScreen> {
                       onModeChanged: _handleModeChanged,
                       onOpenPagePicker: () => _openPagePicker(colors),
                       onHideUi: () => setState(() => _hideUi = true),
-                      onBack: () => Navigator.of(context).pop(),
+                      onBack: () => _confirmExitStudio(colors),
                       onSaveToGallery: _isSaving
                           ? null
                           : () => _openExportAndSave(colors),
@@ -228,6 +324,74 @@ class _ColoringStudioScreenState extends State<ColoringStudioScreen> {
                                     ),
                                   );
                                 },
+                              ),
+                            ),
+                          ),
+
+                        // Storyline & Colored Inspo floating pill when coloring a storybook scene
+                        if (!_hideUi && storyChapter != null)
+                          Positioned(
+                            top: 8,
+                            right: 10,
+                            child: Material(
+                              key: const ValueKey('btn_story_inspo'),
+                              color: colors.surface.withValues(alpha: 0.94),
+                              elevation: 3,
+                              shadowColor: colors.shadow,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(18),
+                                side: BorderSide(color: colors.border),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: () =>
+                                    _openStoryInspoSheet(storyChapter, colors),
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    6,
+                                    5,
+                                    10,
+                                    5,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(8),
+                                        child: Image.asset(
+                                          storyChapter.coloredInspoAssetPath,
+                                          width: 26,
+                                          height: 32,
+                                          fit: BoxFit.cover,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 7),
+                                      Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            'Ch.${storyChapter.chapterNumber} • Inspo',
+                                            style: TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: colors.accent,
+                                            ),
+                                          ),
+                                          Text(
+                                            'Story & ${storyChapter.inspoColors.length} Colors',
+                                            style: TextStyle(
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: colors.textSecondary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -305,7 +469,8 @@ class _ColoringStudioScreenState extends State<ColoringStudioScreen> {
                 ),
             ],
           ),
-        );
+        ),
+      );
       },
     );
   }

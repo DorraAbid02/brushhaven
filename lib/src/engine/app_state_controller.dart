@@ -1,8 +1,9 @@
 import 'dart:convert';
-import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../models/app_models.dart';
+import '../utils/platform_storage.dart';
 
 /// Persists authentication, profile, app settings, gallery artworks, daily streaks, and events
 /// via Android's built-in SharedPreferences and app files directory (with test fallback).
@@ -57,6 +58,9 @@ class AppStateController extends ChangeNotifier {
       _eventMilestones[eventId] ?? const {};
 
   Future<String?> _getString(String key) async {
+    if (kIsWeb) {
+      return readWebStorageString(key);
+    }
     try {
       return await _channel.invokeMethod<String>('getString', {'key': key});
     } catch (_) {
@@ -65,12 +69,20 @@ class AppStateController extends ChangeNotifier {
   }
 
   Future<void> _setString(String key, String value) async {
+    if (kIsWeb) {
+      await writeWebStorageString(key, value);
+      return;
+    }
     try {
       await _channel.invokeMethod<bool>('setString', {'key': key, 'value': value});
     } catch (_) {}
   }
 
   Future<void> _removeKey(String key) async {
+    if (kIsWeb) {
+      await removeWebStorageKey(key);
+      return;
+    }
     try {
       await _channel.invokeMethod<bool>('remove', {'key': key});
     } catch (_) {}
@@ -78,8 +90,12 @@ class AppStateController extends ChangeNotifier {
 
   Future<void> init() async {
     if (_initialized) return;
+    if (!kIsWeb) {
+      try {
+        _filesDirPath = await _channel.invokeMethod<String>('getFilesDir');
+      } catch (_) {}
+    }
     try {
-      _filesDirPath = await _channel.invokeMethod<String>('getFilesDir');
       await _loadFromStorage();
     } catch (_) {
       // Allows widget tests without platform channels to still run cleanly.
@@ -120,6 +136,16 @@ class AppStateController extends ChangeNotifier {
         ..addAll(
           list.map((e) => GalleryArtwork.fromJson(e as Map<String, dynamic>)),
         );
+      if (kIsWeb) {
+        for (final art in _gallery) {
+          final b64 = await _getString('cs_img_${art.id}');
+          if (b64 != null && b64.isNotEmpty) {
+            try {
+              _inMemoryImages[art.id] = base64Decode(b64);
+            } catch (_) {}
+          }
+        }
+      }
     }
 
     final completedRaw = await _getString(_kCompletedChallengesKey);
@@ -297,18 +323,17 @@ class AppStateController extends ChangeNotifier {
   }) async {
     final id = 'art_${DateTime.now().millisecondsSinceEpoch}';
     String savedPath = '';
-    if (_filesDirPath != null && _filesDirPath!.isNotEmpty) {
-      try {
-        final galleryDir = Directory('$_filesDirPath/gallery');
-        if (!await galleryDir.exists()) {
-          await galleryDir.create(recursive: true);
-        }
-        final file = File('${galleryDir.path}/$id.png');
-        await file.writeAsBytes(pngBytes, flush: true);
-        savedPath = file.path;
-      } catch (_) {}
+    if (!kIsWeb && _filesDirPath != null && _filesDirPath!.isNotEmpty) {
+      savedPath = await saveGalleryImageFile(
+        filesDirPath: _filesDirPath!,
+        id: id,
+        pngBytes: pngBytes,
+      );
     }
     _inMemoryImages[id] = pngBytes;
+    if (kIsWeb) {
+      await _setString('cs_img_$id', base64Encode(pngBytes));
+    }
 
     final artwork = GalleryArtwork(
       id: id,
@@ -338,11 +363,10 @@ class AppStateController extends ChangeNotifier {
     if (idx < 0) return;
     final removed = _gallery.removeAt(idx);
     _inMemoryImages.remove(id);
-    if (removed.imagePath.isNotEmpty) {
-      try {
-        final f = File(removed.imagePath);
-        if (await f.exists()) await f.delete();
-      } catch (_) {}
+    if (kIsWeb) {
+      await _removeKey('cs_img_$id');
+    } else if (removed.imagePath.isNotEmpty) {
+      await deleteGalleryImageFile(removed.imagePath);
     }
     await _persistGallery();
     notifyListeners();
@@ -415,11 +439,10 @@ class AppStateController extends ChangeNotifier {
 
   Future<void> resetAllProgress() async {
     for (final art in _gallery) {
-      if (art.imagePath.isNotEmpty) {
-        try {
-          final f = File(art.imagePath);
-          if (await f.exists()) await f.delete();
-        } catch (_) {}
+      if (kIsWeb) {
+        await _removeKey('cs_img_${art.id}');
+      } else if (art.imagePath.isNotEmpty) {
+        await deleteGalleryImageFile(art.imagePath);
       }
     }
     _gallery.clear();

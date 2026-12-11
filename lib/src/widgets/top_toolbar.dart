@@ -100,15 +100,23 @@ class TopToolbar extends StatelessWidget {
           ),
           child: Row(
             children: [
-              // Left cluster: Back, Undo, Redo
-              if (onBack != null)
+              // Left cluster: Back, divider, Undo, Redo (extra separation prevents Undo mistaps)
+              if (onBack != null) ...[
                 _TopIconButton(
+                  key: const ValueKey('btn_studio_back'),
                   icon: Icons.arrow_back_rounded,
-                  tooltip: 'Back to Gallery',
+                  tooltip: 'Leave Studio',
                   enabled: true,
                   colors: colors,
                   onTap: onBack!,
                 ),
+                Container(
+                  width: 1,
+                  height: 20,
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  color: colors.border,
+                ),
+              ],
               _TopIconButton(
                 icon: Icons.undo_rounded,
                 tooltip: 'Undo',
@@ -341,6 +349,7 @@ class _ModeSegmentedPill extends StatelessWidget {
 
 class _TopIconButton extends StatelessWidget {
   const _TopIconButton({
+    super.key,
     required this.icon,
     required this.tooltip,
     required this.enabled,

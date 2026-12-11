@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import '../../data/coloring_pages.dart';
 import '../../engine/app_state_controller.dart';
@@ -6,6 +5,7 @@ import '../../engine/canvas_controller.dart';
 import '../../models/app_models.dart';
 import '../../theme/art_desk_theme.dart';
 import '../page_thumbnail.dart';
+import '../saved_artwork_image.dart';
 
 /// Shared Screen A 2-column artwork card with Pro crown badge & Tactile Art Desk styling.
 class ArtworkGridCard extends StatelessWidget {
@@ -277,15 +277,25 @@ class MyWorksStrip extends StatelessWidget {
                             child: ColoredBox(
                               color: Colors.white,
                               child: item.savedArtwork != null
-                                  ? Image.file(
-                                      File(item.savedArtwork!.imagePath),
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, _, _) =>
-                                          ColoringPageThumbnail(page: safePage),
+                                  ? ColoredBox(
+                                      color: Colors.white,
+                                      child: buildSavedArtworkImage(
+                                        imagePath: item.savedArtwork!.imagePath,
+                                        memoryBytes: appState
+                                            .getInMemoryArtworkBytes(
+                                                item.savedArtwork!.id),
+                                        fit: BoxFit.contain,
+                                        fallbackBuilder: (_) =>
+                                            ColoringPageThumbnail(page: safePage),
+                                      ),
                                     )
                                   : Padding(
                                       padding: const EdgeInsets.all(4),
-                                      child: ColoringPageThumbnail(page: safePage),
+                                      child: InProgressArtworkPreview(
+                                        page: safePage,
+                                        pageIndex: item.pageIndex,
+                                        canvasController: canvasController,
+                                      ),
                                     ),
                             ),
                           ),

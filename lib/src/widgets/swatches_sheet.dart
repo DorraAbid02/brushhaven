@@ -6,8 +6,9 @@ import '../engine/canvas_controller.dart';
 import '../models/coloring_models.dart';
 import '../theme/art_desk_theme.dart';
 import 'swatch_preview.dart';
+import 'swatches/artist_mixing_palette.dart';
 
-enum _SwatchTopTab { plain, combos, gradient, texture, custom }
+enum _SwatchTopTab { plain, combos, mix, gradient, texture, custom }
 
 class SwatchesHubSheet extends StatefulWidget {
   const SwatchesHubSheet({
@@ -26,9 +27,29 @@ class SwatchesHubSheet extends StatefulWidget {
 }
 
 class _SwatchesHubSheetState extends State<SwatchesHubSheet> {
+  final DraggableScrollableController _sheetController =
+      DraggableScrollableController();
   _SwatchTopTab _tab = _SwatchTopTab.plain;
   SwatchCategoryFilter _category = SwatchCategoryFilter.basics;
   String? _bouncingKey;
+
+  @override
+  void dispose() {
+    _sheetController.dispose();
+    super.dispose();
+  }
+
+  void _selectTab(_SwatchTopTab nextTab) {
+    setState(() => _tab = nextTab);
+    if (_sheetController.isAttached) {
+      final target = nextTab == _SwatchTopTab.mix ? 0.72 : 0.46;
+      _sheetController.animateTo(
+        target,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
 
   @override
   void initState() {
@@ -106,6 +127,7 @@ class _SwatchesHubSheetState extends State<SwatchesHubSheet> {
         final active = widget.controller.selectedSwatch;
 
         return DraggableScrollableSheet(
+          controller: _sheetController,
           initialChildSize: 0.46,
           minChildSize: 0.34,
           maxChildSize: 0.88,
@@ -200,7 +222,7 @@ class _SwatchesHubSheetState extends State<SwatchesHubSheet> {
                           for (final tab in _SwatchTopTab.values)
                             Expanded(
                               child: GestureDetector(
-                                onTap: () => setState(() => _tab = tab),
+                                onTap: () => _selectTab(tab),
                                 child: AnimatedContainer(
                                   duration: const Duration(milliseconds: 180),
                                   alignment: Alignment.center,
@@ -229,6 +251,7 @@ class _SwatchesHubSheetState extends State<SwatchesHubSheet> {
                                         switch (tab) {
                                           _SwatchTopTab.plain => 'Plain',
                                           _SwatchTopTab.combos => 'Combos',
+                                          _SwatchTopTab.mix => 'Mix',
                                           _SwatchTopTab.gradient => 'Gradient',
                                           _SwatchTopTab.texture => 'Texture',
                                           _SwatchTopTab.custom => 'Custom',
@@ -295,12 +318,35 @@ class _SwatchesHubSheetState extends State<SwatchesHubSheet> {
                   Expanded(
                     child: ListView(
                       controller: scrollController,
-                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 20),
+                      padding: EdgeInsets.fromLTRB(
+                        14,
+                        4,
+                        14,
+                        24 + MediaQuery.viewPaddingOf(context).bottom,
+                      ),
                       children: [
                         if (_tab == _SwatchTopTab.plain)
                           ..._buildPlainHarmonies(colors),
                         if (_tab == _SwatchTopTab.combos)
                           ..._buildCombosTab(colors),
+                        if (_tab == _SwatchTopTab.mix)
+                          ArtistMixingPaletteView(
+                            controller: widget.controller,
+                            colors: colors,
+                            onPickCustomColor: (initial) =>
+                                showDialog<AppSwatch>(
+                              context: context,
+                              builder: (_) => _CreateCustomSwatchDialog(
+                                initialColor: initial,
+                                colors: colors,
+                              ),
+                            ),
+                            onCloseSheetAfterSingleAdd: () {
+                              if (Navigator.of(context).canPop()) {
+                                Navigator.of(context).pop();
+                              }
+                            },
+                          ),
                         if (_tab == _SwatchTopTab.gradient)
                           ..._buildPalettesList(
                             PalettesData.gradientPalettes,
@@ -583,6 +629,19 @@ class _SwatchesHubSheetState extends State<SwatchesHubSheet> {
             ],
           ),
         ),
+      if (widget.controller.customPalettes.isNotEmpty) ...[
+        const SizedBox(height: 16),
+        Text(
+          'Saved Mixed & Custom Palettes',
+          style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: FontWeight.w800,
+            color: colors.textPrimary,
+          ),
+        ),
+        const SizedBox(height: 8),
+        ..._buildPalettesList(widget.controller.customPalettes, colors),
+      ],
     ];
   }
 

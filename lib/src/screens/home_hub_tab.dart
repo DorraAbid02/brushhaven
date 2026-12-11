@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/coloring_pages.dart';
 import '../data/events_and_challenges_data.dart';
 import '../data/palettes_data.dart';
+import '../data/stories_data.dart';
 import '../engine/app_state_controller.dart';
 import '../engine/canvas_controller.dart';
 import '../models/coloring_models.dart';
@@ -58,12 +59,12 @@ class _HomeHubTabState extends State<HomeHubTab> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 92),
           children: [
-            // Screen A Header: ATELIER wordmark + seasonal badge + surface cycler + profile
+            // Screen A Header: BrushHaven wordmark + seasonal badge + surface cycler + profile
             AtelierHeaderBar(
               appState: widget.appState,
               themeController: widget.themeController,
               atmosphere: widget.atmosphere,
-              onOpenAccount: () => widget.onSwitchTab(4),
+              onOpenAccount: () => widget.onSwitchTab(5),
             ),
             const SizedBox(height: 16),
 
@@ -100,7 +101,7 @@ class _HomeHubTabState extends State<HomeHubTab> {
                   ),
                 ),
                 TextButton(
-                  onPressed: () => widget.onSwitchTab(3),
+                  onPressed: () => widget.onSwitchTab(4),
                   child: Text(
                     'All Saved (${widget.appState.gallery.length})',
                     style: TextStyle(
@@ -122,7 +123,108 @@ class _HomeHubTabState extends State<HomeHubTab> {
                 isProUnlocked: settings.isProUnlocked,
                 onLaunchStudio: (idx) => widget.onOpenStudio(pageIndex: idx),
               ),
-              onTapSavedArtwork: (_) => widget.onSwitchTab(3),
+              onTapSavedArtwork: (_) => widget.onSwitchTab(4),
+            ),
+            const SizedBox(height: 16),
+
+            // Storybooks Carousel
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Coloring Storybooks (${StoriesData.all.length})',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                      color: colors.textPrimary,
+                      letterSpacing: -0.2,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => widget.onSwitchTab(1),
+                  child: Text(
+                    'All Stories',
+                    style: TextStyle(
+                      color: colors.accent,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(
+              height: 124,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: StoriesData.all.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 10),
+                itemBuilder: (_, idx) {
+                  final book = StoriesData.all[idx];
+                  return Material(
+                    color: colors.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      side: BorderSide(color: colors.border),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => widget.onSwitchTab(1),
+                      child: SizedBox(
+                        width: 215,
+                        child: Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: Row(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(10),
+                                child: Image.asset(
+                                  book.coverInspoAssetPath,
+                                  width: 74,
+                                  height: 100,
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      book.title,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w800,
+                                        color: colors.textPrimary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '${book.chapters.length} Scenes • Inspo',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: book.accentColor,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
             ),
             const SizedBox(height: 16),
 

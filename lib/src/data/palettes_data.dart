@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/coloring_models.dart';
 import '../theme/seasonal_atmosphere.dart';
 import 'coloring_pages.dart';
+import 'stories_data.dart';
 
 enum SwatchCategoryFilter {
   basics('Basics'),
@@ -982,6 +983,15 @@ class PalettesData {
     ColoringPageDef page,
     AppSeason activeSeason,
   ) {
+    if (page.isStoryScene) {
+      final chapter = StoriesData.chapterForPageId(page.id);
+      if (chapter != null) {
+        return SwatchPalette(
+          title: 'Inspo • Ch.${chapter.chapterNumber}',
+          swatches: chapter.inspoColors,
+        );
+      }
+    }
     return switch (page.category) {
       ColoringPageCategory.winter => SwatchPalette(
           title: '${activeSeason.label} Edition Palette',

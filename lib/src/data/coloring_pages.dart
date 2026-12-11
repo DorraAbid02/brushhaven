@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/seasonal_atmosphere.dart';
 import 'extra_coloring_pages.dart';
 import 'new_collection_pages.dart';
+import 'stories_data.dart';
 
 enum ColoringPageCategory {
   winter('Seasonal Spotlight', Icons.ac_unit_rounded, isSeasonal: true),
@@ -49,6 +50,7 @@ class ColoringPageDef {
     this.drawLineArt,
     this.assetPath,
     this.isPro = false,
+    this.isStoryScene = false,
   });
 
   final String id;
@@ -59,6 +61,7 @@ class ColoringPageDef {
   final void Function(Canvas canvas, Size size)? drawLineArt;
   final String? assetPath;
   final bool isPro;
+  final bool isStoryScene;
 }
 
 /// Canonical logical canvas size (4:5 portrait ratio optimized for Galaxy A15).
@@ -77,12 +80,16 @@ class ColoringPages {
   ) {
     final out = <(int, ColoringPageDef)>[];
     for (int i = 0; i < all.length; i++) {
+      if (all[i].isStoryScene) continue;
       if (category == null || all[i].category == category) {
         out.add((i, all[i]));
       }
     }
     return out;
   }
+
+  static List<ColoringPageDef> get libraryPages =>
+      all.where((p) => !p.isStoryScene).toList(growable: false);
 
   static final List<ColoringPageDef> all = [
     // Indices 0..4 preserved for existing challenges & events:
@@ -661,6 +668,57 @@ class ColoringPages {
       drawLineArt: NewCollectionArt.drawDesertCanyonDusk,
       isPro: true,
     ),
+
+    // Steampunk Marine Pro Gallery Collection (from pro imgs)
+    const ColoringPageDef(
+      id: 'pro_clockwork_sea_turtle',
+      title: 'Clockwork Sea Turtle',
+      subtitle: 'Intricate Brass Shell Gears, Jellyfish & Kelp',
+      category: ColoringPageCategory.ocean,
+      icon: Icons.water_rounded,
+      assetPath: 'assets/coloring_pages/pro_clockwork_sea_turtle.webp',
+      isPro: true,
+    ),
+    const ColoringPageDef(
+      id: 'pro_nautilus_submarine',
+      title: 'Nautilus Submarine & Reef',
+      subtitle: 'Steampunk Propeller Sub & Coral Colony',
+      category: ColoringPageCategory.ocean,
+      icon: Icons.water_rounded,
+      assetPath: 'assets/coloring_pages/pro_nautilus_submarine.webp',
+      isPro: true,
+    ),
+    const ColoringPageDef(
+      id: 'pro_clockwork_seahorses',
+      title: 'Clockwork Seahorses & Treasure',
+      subtitle: 'Twin Mechanical Seahorses & Sunken Chest',
+      category: ColoringPageCategory.ocean,
+      icon: Icons.water_rounded,
+      assetPath: 'assets/coloring_pages/pro_clockwork_seahorses.webp',
+      isPro: true,
+    ),
+    const ColoringPageDef(
+      id: 'pro_sunken_clock_tower',
+      title: 'Sunken Clock Tower & Octopus',
+      subtitle: 'Underwater Gothic Spire & Pocket Watch',
+      category: ColoringPageCategory.fantasy,
+      icon: Icons.castle_rounded,
+      assetPath: 'assets/coloring_pages/pro_sunken_clock_tower.webp',
+      isPro: true,
+    ),
+
+    // Story Chapters (opened via Storybooks & tracked cleanly in CanvasController)
+    for (final book in StoriesData.all)
+      for (final ch in book.chapters)
+        ColoringPageDef(
+          id: ch.pageId,
+          title: '${book.title} • Ch.${ch.chapterNumber}',
+          subtitle: ch.title,
+          category: book.category,
+          icon: Icons.auto_stories_rounded,
+          assetPath: ch.uncoloredAssetPath,
+          isStoryScene: true,
+        ),
   ];
 
   static final Paint _whiteFill = Paint()
