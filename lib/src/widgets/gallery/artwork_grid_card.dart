@@ -1,13 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 import '../../data/coloring_pages.dart';
+import '../../data/stories_data.dart';
 import '../../engine/app_state_controller.dart';
 import '../../engine/canvas_controller.dart';
 import '../../models/app_models.dart';
 import '../../theme/art_desk_theme.dart';
 import '../page_thumbnail.dart';
 import '../saved_artwork_image.dart';
+import '../workspace/pro_unlock_sheet.dart';
+import '../workspace/story_packs_paywall_sheet.dart';
 
-/// Shared Screen A 2-column artwork card with Pro crown badge & Tactile Art Desk styling.
+/// Shared Screen A 2-column artwork card with Store Free/Paid/Owned & Bookmark badges.
 class ArtworkGridCard extends StatelessWidget {
   const ArtworkGridCard({
     super.key,
@@ -16,6 +19,11 @@ class ArtworkGridCard extends StatelessWidget {
     required this.isProUnlocked,
     required this.hasProgress,
     required this.onTap,
+    this.isPurchased = false,
+    this.isBookmarked = false,
+    this.onToggleBookmark,
+    this.showFreeBadge = false,
+    this.actionLabelOverride,
   });
 
   final ColoringPageDef page;
@@ -23,43 +31,52 @@ class ArtworkGridCard extends StatelessWidget {
   final bool isProUnlocked;
   final bool hasProgress;
   final VoidCallback onTap;
+  final bool isPurchased;
+  final bool isBookmarked;
+  final VoidCallback? onToggleBookmark;
+  final bool showFreeBadge;
+  final String? actionLabelOverride;
 
   @override
   Widget build(BuildContext context) {
-    final showProBadge = page.isPro && !isProUnlocked;
+    final isOwned = !page.isPro || isProUnlocked || isPurchased;
+    final showProBadge = page.isPro && !isOwned;
 
-    return Material(
-      color: deskColors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: deskColors.border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: ColoredBox(
-                        color: Colors.white,
-                        child: Padding(
-                          padding: const EdgeInsets.all(6),
-                          child: ColoringPageThumbnail(page: page),
-                        ),
+    return RepaintBoundary(
+      child: Material(
+        color: deskColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: deskColors.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: page.isSticker
+                            ? ColoringPageThumbnail(page: page)
+                            : ColoredBox(
+                                color: Colors.white,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(6),
+                                  child: ColoringPageThumbnail(page: page),
+                                ),
+                              ),
                       ),
-                    ),
                     if (showProBadge)
-                      Positioned(
+                      PositionedDirectional(
                         top: 6,
-                        right: 6,
+                        end: 6,
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 7,
@@ -68,24 +85,60 @@ class ArtworkGridCard extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: const Color(0xFFF59E0B),
                             borderRadius: BorderRadius.circular(10),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.18),
-                                blurRadius: 4,
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.4),
+                              width: 0.8,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.workspace_premium_rounded,
+                                size: 11,
+                                color: Colors.white,
+                              ),
+                              const SizedBox(width: 2),
+                              Text(
+                                page.storeBadgeLabel,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
                             ],
+                          ),
+                        ),
+                      )
+                    else if (page.isPro && isOwned)
+                      PositionedDirectional(
+                        top: 6,
+                        end: 6,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF059669),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.4),
+                              width: 0.8,
+                            ),
                           ),
                           child: const Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
-                                Icons.workspace_premium_rounded,
+                                Icons.check_circle_rounded,
                                 size: 11,
                                 color: Colors.white,
                               ),
                               SizedBox(width: 2),
                               Text(
-                                'PRO',
+                                'OWNED',
                                 style: TextStyle(
                                   color: Colors.white,
                                   fontSize: 9,
@@ -95,11 +148,60 @@ class ArtworkGridCard extends StatelessWidget {
                             ],
                           ),
                         ),
+                      )
+                    else if (!page.isPro && onToggleBookmark != null)
+                      PositionedDirectional(
+                        top: 6,
+                        end: 6,
+                        child: Material(
+                          color: isBookmarked
+                              ? deskColors.accent
+                              : Colors.black.withValues(alpha: 0.45),
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            key: ValueKey('btn_bookmark_${page.id}'),
+                            customBorder: const CircleBorder(),
+                            onTap: onToggleBookmark,
+                            child: Padding(
+                              padding: const EdgeInsets.all(5),
+                              child: Icon(
+                                isBookmarked
+                                    ? Icons.bookmark_rounded
+                                    : Icons.bookmark_border_rounded,
+                                size: 15,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (!page.isPro && showFreeBadge)
+                      PositionedDirectional(
+                        top: 6,
+                        start: 6,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF0D9488).withValues(alpha: 0.9),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Text(
+                            'FREE',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
                       ),
                     if (hasProgress)
-                      Positioned(
+                      PositionedDirectional(
                         bottom: 6,
-                        left: 6,
+                        start: 6,
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 7,
@@ -144,7 +246,7 @@ class ArtworkGridCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      page.category.label,
+                      page.category.displayLabel(),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -153,8 +255,11 @@ class ArtworkGridCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  const SizedBox(width: 6),
                   Text(
-                    showProBadge ? 'Try' : 'Color',
+                    actionLabelOverride ?? (showProBadge ? 'Buy' : 'Color'),
+                    maxLines: 1,
+                    softWrap: false,
                     style: TextStyle(
                       fontSize: 10.5,
                       fontWeight: FontWeight.w800,
@@ -167,6 +272,7 @@ class ArtworkGridCard extends StatelessWidget {
           ),
         ),
       ),
+    ),
     );
   }
 }
@@ -221,7 +327,9 @@ class MyWorksStrip extends StatelessWidget {
           isLive: true,
         ),
       );
-      final featuredIdx = ColoringPages.all.indexWhere((p) => p.assetPath != null);
+      final featuredIdx = ColoringPages.all.indexWhere(
+        (p) => p.assetPath != null && p.isFree && !p.isStoryScene,
+      );
       if (featuredIdx >= 0 && featuredIdx != canvasController.pageIndex) {
         entries.add(
           _WorkThumbEntry(
@@ -364,106 +472,161 @@ class _WorkThumbEntry {
   final GalleryArtwork? savedArtwork;
 }
 
-/// Handles Pro preview check (`Try on Canvas`) or opens directly into studio.
+/// Handles Store Purchase for Paid outlines, Fresh vs Resume choice for in-progress pages,
+/// or launches directly into Studio.
 Future<void> openArtworkWithProPreview({
   required BuildContext context,
   required int pageIndex,
   required ArtDeskColors deskColors,
   required bool isProUnlocked,
   required ValueChanged<int> onLaunchStudio,
+  AppStateController? appState,
+  ColoringCanvasController? canvasController,
+  bool askFreshWhenInProgress = false,
 }) async {
   final page = ColoringPages.all[pageIndex];
-  if (!page.isPro || isProUnlocked) {
-    onLaunchStudio(pageIndex);
+  final isOwned = page.isStoryScene
+      ? (appState?.isPagePurchased(page) ?? false)
+      : (!page.isPro ||
+          isProUnlocked ||
+          (appState?.isPagePurchased(page) ?? false));
+
+  if (!isOwned) {
+    if (appState != null) {
+      if (page.isStoryScene) {
+        final chapter = StoriesData.chapterForPageId(page.id);
+        await showStoryPacksPaywall(
+          context: context,
+          colors: deskColors,
+          appState: appState,
+          initialStoryId: chapter?.storyId,
+          onUnlocked: () => onLaunchStudio(pageIndex),
+        );
+        return;
+      }
+      await showStudioUnlockSheet(
+        context: context,
+        colors: deskColors,
+        appState: appState,
+        title: page.title,
+        subtitle: page.subtitle,
+        icon: page.icon,
+        singleItemKeySuffix: 'page_${page.id}',
+        priceLabel: page.storeBadgeLabel,
+        previewWidget: ColoredBox(
+          color: Colors.white,
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: ColoringPageThumbnail(page: page),
+          ),
+        ),
+        onAddToLibraryOnly: () async {
+          await appState.purchasePage(page.id);
+          if (!context.mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              behavior: SnackBarBehavior.floating,
+              content: Text(
+                '"${page.title}" (${page.storeBadgeLabel}) added to your Gallery Library!',
+              ),
+            ),
+          );
+        },
+        onPurchaseSingle: () => appState.purchasePage(page.id),
+        onUnlocked: () => onLaunchStudio(pageIndex),
+      );
+    }
     return;
   }
 
-  await showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: deskColors.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
-    builder: (ctx) => Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: deskColors.border,
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          const SizedBox(height: 14),
-          SizedBox(
-            height: 150,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: ColoredBox(
-                color: Colors.white,
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: ColoringPageThumbnail(page: page),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(
-                Icons.workspace_premium_rounded,
-                color: Color(0xFFF59E0B),
-                size: 18,
-              ),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  page.title,
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: deskColors.textPrimary,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Pro Studio outline (${page.category.label}). Try every brush, palette, and blending tool for free on the canvas — Pro is only requested if you export high-res PNGs.',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 12.5,
-              color: deskColors.textSecondary,
-              height: 1.35,
-            ),
-          ),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: () {
-                Navigator.pop(ctx);
-                onLaunchStudio(pageIndex);
-              },
-              style: FilledButton.styleFrom(
-                backgroundColor: deskColors.accent,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-              icon: const Icon(Icons.brush_rounded),
-              label: const Text(
-                'Try on Canvas',
-                style: TextStyle(fontWeight: FontWeight.w800),
-              ),
-            ),
-          ),
-        ],
+  final hasProgress =
+      canvasController?.hasProgressForPage(pageIndex) ?? false;
+  if (askFreshWhenInProgress && hasProgress) {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: deskColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-    ),
-  );
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: deskColors.border,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              page.title,
+              style: TextStyle(
+                fontSize: 16.5,
+                fontWeight: FontWeight.w800,
+                color: deskColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'You already have an active coloring for this outline. Continue where you left off, or start a fresh original copy (your saved Works stay safe).',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12,
+                color: deskColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  onLaunchStudio(pageIndex);
+                },
+                style: FilledButton.styleFrom(
+                  backgroundColor: deskColors.accent,
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                ),
+                icon: const Icon(Icons.play_arrow_rounded),
+                label: const Text(
+                  'Continue Coloring',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                key: const ValueKey('btn_color_fresh_original'),
+                onPressed: () {
+                  canvasController?.resetPageToBlank(pageIndex);
+                  Navigator.pop(ctx);
+                  onLaunchStudio(pageIndex);
+                },
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                ),
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text(
+                  'Color Fresh Original',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+          ],
+          ),
+        ),
+      ),
+    );
+    return;
+  }
+
+  onLaunchStudio(pageIndex);
 }

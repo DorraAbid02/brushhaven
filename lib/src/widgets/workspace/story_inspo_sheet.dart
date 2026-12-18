@@ -489,11 +489,13 @@ class _StoryInspoSheetState extends State<StoryInspoSheet> {
                   const SizedBox(height: 12),
 
                   // Interactive Colored Inspo Reference + Color Picker
-                  InteractiveInspoPicker(
-                    assetPath: chapter.coloredInspoAssetPath,
-                    colors: colors,
-                    onColorPicked: _applyPickedColor,
-                  ),
+                  if (chapter.coloredInspoAssetPath !=
+                      chapter.uncoloredAssetPath)
+                    InteractiveInspoPicker(
+                      assetPath: chapter.coloredInspoAssetPath,
+                      colors: colors,
+                      onColorPicked: _applyPickedColor,
+                    ),
 
                   if (_lastPickedColor != null) ...[
                     const SizedBox(height: 8),
@@ -658,8 +660,19 @@ class _StoryInspoSheetState extends State<StoryInspoSheet> {
                                   widget.onJumpToChapter(prev);
                                 }
                               : null,
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(44),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                          ),
                           icon: const Icon(Icons.arrow_back_rounded, size: 17),
-                          label: const Text('Prev Scene'),
+                          label: const FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              'Prev Scene',
+                              maxLines: 1,
+                              softWrap: false,
+                            ),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -675,12 +688,21 @@ class _StoryInspoSheetState extends State<StoryInspoSheet> {
                               : null,
                           style: FilledButton.styleFrom(
                             backgroundColor: colors.accent,
+                            minimumSize: const Size.fromHeight(44),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
                           ),
                           icon: const Icon(
                             Icons.arrow_forward_rounded,
                             size: 17,
                           ),
-                          label: const Text('Next Scene'),
+                          label: const FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              'Next Scene',
+                              maxLines: 1,
+                              softWrap: false,
+                            ),
+                          ),
                         ),
                       ),
                     ],

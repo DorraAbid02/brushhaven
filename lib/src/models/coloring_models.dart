@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' as ui show Image;
 import 'package:material_ui/material_ui.dart';
 import '../engine/flood_fill_engine.dart';
 
@@ -91,11 +92,13 @@ enum BrushTool {
     category: BrushCategory.markers,
     label: 'Highlighter',
     icon: Icons.highlight_rounded,
+    isPro: true,
   ),
   paintMarker(
     category: BrushCategory.markers,
     label: 'Paint Marker',
     icon: Icons.format_paint_rounded,
+    isPro: true,
   ),
 
   // Crayons (4)
@@ -113,11 +116,13 @@ enum BrushTool {
     category: BrushCategory.crayons,
     label: 'Twist Crayon',
     icon: Icons.draw_rounded,
+    isPro: true,
   ),
   waterCrayon(
     category: BrushCategory.crayons,
     label: 'Neocolor Crayon',
     icon: Icons.water_drop_outlined,
+    isPro: true,
   ),
 
   // Pastels (5)
@@ -135,16 +140,19 @@ enum BrushTool {
     category: BrushCategory.pastels,
     label: 'Chalk Stick',
     icon: Icons.crop_7_5_rounded,
+    isPro: true,
   ),
   pastelScumble(
     category: BrushCategory.pastels,
     label: 'Dry Scumble',
     icon: Icons.grain_rounded,
+    isPro: true,
   ),
   velvetPastel(
     category: BrushCategory.pastels,
     label: 'Velvet Pastel',
     icon: Icons.blur_on_rounded,
+    isPro: true,
   ),
 
   // Brushes (6)
@@ -162,16 +170,19 @@ enum BrushTool {
     category: BrushCategory.brushes,
     label: 'Flat Shader',
     icon: Icons.rectangle_rounded,
+    isPro: true,
   ),
   airbrush(
     category: BrushCategory.brushes,
     label: 'Airbrush',
     icon: Icons.grain_rounded,
+    isPro: true,
   ),
   dryBrush(
     category: BrushCategory.brushes,
     label: 'Dry Brush',
     icon: Icons.brush_rounded,
+    isPro: true,
   ),
   inkWash(
     category: BrushCategory.brushes,
@@ -189,21 +200,25 @@ enum BrushTool {
     category: BrushCategory.oil,
     label: 'Palette Knife',
     icon: Icons.carpenter_rounded,
+    isPro: true,
   ),
   impasto(
     category: BrushCategory.oil,
     label: 'Impasto',
     icon: Icons.layers_rounded,
+    isPro: true,
   ),
   bristleFan(
     category: BrushCategory.oil,
     label: 'Bristle Fan',
     icon: Icons.air_rounded,
+    isPro: true,
   ),
   oilGlaze(
     category: BrushCategory.oil,
     label: 'Oil Glaze',
     icon: Icons.opacity_rounded,
+    isPro: true,
   ),
 
   // Watercolor Brushes (5)
@@ -216,21 +231,25 @@ enum BrushTool {
     category: BrushCategory.watercolor,
     label: 'Soft Bloom',
     icon: Icons.flare_rounded,
+    isPro: true,
   ),
   splatter(
     category: BrushCategory.watercolor,
     label: 'Splatter',
     icon: Icons.scatter_plot_rounded,
+    isPro: true,
   ),
   watercolorEdge(
     category: BrushCategory.watercolor,
     label: 'Edge Bleed',
     icon: Icons.water_drop_outlined,
+    isPro: true,
   ),
   saltTexture(
     category: BrushCategory.watercolor,
     label: 'Salt Grain',
     icon: Icons.auto_fix_high_rounded,
+    isPro: true,
   ),
 
   // Sketch Brushes (5)
@@ -248,16 +267,19 @@ enum BrushTool {
     category: BrushCategory.sketch,
     label: 'Hatching',
     icon: Icons.line_style_rounded,
+    isPro: true,
   ),
   coloredPencil(
     category: BrushCategory.sketch,
     label: 'Colored Pencil',
     icon: Icons.edit_rounded,
+    isPro: true,
   ),
   conteCrayon(
     category: BrushCategory.sketch,
     label: 'Conté Crayon',
     icon: Icons.format_shapes_rounded,
+    isPro: true,
   ),
 
   // Blending Tools (5)
@@ -275,16 +297,19 @@ enum BrushTool {
     category: BrushCategory.blending,
     label: 'Water Blend',
     icon: Icons.water_drop_rounded,
+    isPro: true,
   ),
   colorMixer(
     category: BrushCategory.blending,
     label: 'Color Mixer',
     icon: Icons.blender_rounded,
+    isPro: true,
   ),
   glowSoftener(
     category: BrushCategory.blending,
     label: 'Edge Softener',
     icon: Icons.gradient_rounded,
+    isPro: true,
   ),
 
   // Effects (6)
@@ -297,26 +322,31 @@ enum BrushTool {
     category: BrushCategory.effects,
     label: 'Glitter',
     icon: Icons.star_rounded,
+    isPro: true,
   ),
   rainbow(
     category: BrushCategory.effects,
     label: 'Rainbow',
     icon: Icons.looks_rounded,
+    isPro: true,
   ),
   sparkleStars(
     category: BrushCategory.effects,
     label: 'Sparkle Stars',
     icon: Icons.auto_awesome_rounded,
+    isPro: true,
   ),
   confetti(
     category: BrushCategory.effects,
     label: 'Confetti',
     icon: Icons.celebration_rounded,
+    isPro: true,
   ),
   prismShimmer(
     category: BrushCategory.effects,
     label: 'Prism Ribbon',
     icon: Icons.filter_tilt_shift_rounded,
+    isPro: true,
   ),
 
   // Textures (5)
@@ -324,26 +354,31 @@ enum BrushTool {
     category: BrushCategory.textures,
     label: 'Canvas Weave',
     icon: Icons.grid_4x4_rounded,
+    isPro: true,
   ),
   stipple(
     category: BrushCategory.textures,
     label: 'Stipple',
     icon: Icons.blur_circular_rounded,
+    isPro: true,
   ),
   stripes(
     category: BrushCategory.textures,
     label: 'Stripes',
     icon: Icons.view_stream_rounded,
+    isPro: true,
   ),
   polkaBrush(
     category: BrushCategory.textures,
     label: 'Polka Dots',
     icon: Icons.workspaces_rounded,
+    isPro: true,
   ),
   crosshatchBrush(
     category: BrushCategory.textures,
     label: 'Crosshatch',
     icon: Icons.tag_rounded,
+    isPro: true,
   );
 
   const BrushTool({
@@ -351,17 +386,55 @@ enum BrushTool {
     required this.label,
     required this.icon,
     this.isPointTool = false,
+    this.isPro = false,
   });
 
   final BrushCategory category;
   final String label;
   final IconData icon;
   final bool isPointTool;
+  final bool isPro;
 
   bool get isBlendTool => category == BrushCategory.blending;
+  String get purchaseKey => 'brush_$name';
 
   static List<BrushTool> forCategory(BrushCategory category) =>
       values.where((t) => t.category == category).toList(growable: false);
+}
+
+/// Paid creative studio features (€0.25/mo each separately, or all included in €4.00/mo subscription).
+enum StudioFeature {
+  textures(
+    storageKey: 'feature_textures',
+    label: 'Textures & Paper Grain',
+    subtitle: 'Unlock textured fills, pattern swatches & specialty paper grains.',
+    icon: Icons.texture_rounded,
+  ),
+  gradient(
+    storageKey: 'feature_gradient',
+    label: 'Gradient Swatches & Fills',
+    subtitle: 'Unlock multi-stop gradient color blends & luminous gradient fills.',
+    icon: Icons.gradient_rounded,
+  ),
+  mix(
+    storageKey: 'feature_mix',
+    label: 'Artist Paint Mixer (Mix)',
+    subtitle: 'Unlock interactive pigment swirling, hue groups & custom mixed palettes.',
+    icon: Icons.palette_rounded,
+  );
+
+  const StudioFeature({
+    required this.storageKey,
+    required this.label,
+    required this.subtitle,
+    required this.icon,
+  });
+
+  final String storageKey;
+  final String label;
+  final String subtitle;
+  final IconData icon;
+  static const String priceLabel = '€0.25/mo';
 }
 
 enum SwatchKind { solid, gradient, texture }
@@ -656,5 +729,70 @@ class StrokeData {
         blendHeight: blendHeight,
         paperColor: paperColor,
         points: branchPoints,
+      );
+}
+
+/// Selectable physical & digital paper formats when launching Open Canvas Studio.
+enum CanvasPreset {
+  openCanvas('Open Canvas', '4:5 Studio', Size(1024, 1280), Icons.crop_portrait_rounded),
+  a4('A4', 'Portrait Paper', Size(1024, 1448), Icons.description_rounded),
+  a3('A3', 'Large Poster', Size(1080, 1528), Icons.art_track_rounded),
+  postcard('Postcard', '3:2 Landscape', Size(1350, 900), Icons.markunread_mailbox_rounded),
+  square('Square', '1:1 Card', Size(1080, 1080), Icons.crop_square_rounded);
+
+  const CanvasPreset(this.label, this.subtitle, this.logicalSize, this.icon);
+  final String label;
+  final String subtitle;
+  final Size logicalSize;
+  final IconData icon;
+}
+
+/// Interactive die-cut sticker stamped onto an Open Canvas (movable, scalable, rotatable, clipped to canvas).
+class PlacedSticker {
+  PlacedSticker({
+    required this.id,
+    required this.assetPath,
+    required this.label,
+    required this.position,
+    required this.size,
+    required this.angleDeg,
+    this.image,
+  });
+
+  final String id;
+  final String assetPath;
+  final String label;
+  final Offset position;
+  final double size;
+  final double angleDeg;
+  final dynamic image; // ui.Image stored dynamically to keep pure model imports light
+
+  bool get isCardAsset => assetPath.startsWith('assets/cards/');
+
+  /// Preserves natural image aspect ratio so portrait cards render unstretched alongside square stickers.
+  Size get logicalDimensions {
+    final img = image;
+    if (img is ui.Image && img.width > 0 && img.height > 0) {
+      final aspect = img.width / img.height;
+      return aspect >= 1.0
+          ? Size(size, size / aspect)
+          : Size(size * aspect, size);
+    }
+    return Size.square(size);
+  }
+
+  PlacedSticker copyWith({
+    Offset? position,
+    double? size,
+    double? angleDeg,
+  }) =>
+      PlacedSticker(
+        id: id,
+        assetPath: assetPath,
+        label: label,
+        position: position ?? this.position,
+        size: size ?? this.size,
+        angleDeg: angleDeg ?? this.angleDeg,
+        image: image,
       );
 }

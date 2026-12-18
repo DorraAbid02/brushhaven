@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
-import '../data/coloring_pages.dart';
 import '../engine/brush_renderer.dart';
 import '../engine/canvas_controller.dart';
 import '../engine/texture_generator.dart';
@@ -35,6 +34,8 @@ class _ColoringCanvasViewState extends State<ColoringCanvasView> {
   int? _strokePointerId;
   bool _suppressPaintUntilAllUp = false;
   bool _instantEyedropperActive = false;
+  bool _isDraggingSticker = false;
+  Offset _stickerDragOffset = Offset.zero;
   Offset? _downGlobalPos;
   double _maxPointerMove = 0;
 
@@ -48,6 +49,12 @@ class _ColoringCanvasViewState extends State<ColoringCanvasView> {
   Offset _pinchStartFocal = Offset.zero;
   double _pinchStartDistance = 1.0;
   Matrix4 _pinchStartMatrix = Matrix4.identity();
+
+  double _lockedViewportWidth = -1;
+  double _lockedViewportHeight = -1;
+  Size? _lockedLogicalSize;
+  Size? _lockedPaperSize;
+  Offset? _lockedPaperOffset;
 
   @override
   void dispose() {
@@ -69,9 +76,10 @@ class _ColoringCanvasViewState extends State<ColoringCanvasView> {
   Offset? _globalToLogicalCanvas(Offset globalPosition) {
     final box = _paperKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return null;
+    final logical = widget.controller.canvasLogicalSize;
     final local = box.globalToLocal(globalPosition);
-    final sx = kCanvasLogicalSize.width / box.size.width;
-    final sy = kCanvasLogicalSize.height / box.size.height;
+    final sx = logical.width / box.size.width;
+    final sy = logical.height / box.size.height;
     return Offset(local.dx * sx, local.dy * sy);
   }
 
@@ -97,7 +105,7 @@ class _ColoringCanvasViewState extends State<ColoringCanvasView> {
     final rawScale = curDist / _pinchStartDistance;
 
     final startScale = _pinchStartMatrix.getMaxScaleOnAxis();
-    final targetScale = (startScale * rawScale).clamp(0.85, 6.0);
+    final targetScale = (startScale * rawScale).clamp(0.85, 20.0);
     final appliedScale = targetScale / math.max(0.01, startScale);
 
     final next = Matrix4.identity()
@@ -112,15 +120,13 @@ class _ColoringCanvasViewState extends State<ColoringCanvasView> {
   @override
   Widget build(BuildContext context) {
     final ctrl = widget.controller;
-    final currentScale = widget.transformationController.value.getMaxScaleOnAxis();
-    final isZoomed = (currentScale - 1.0).abs() > 0.04 ||
-        !widget.transformationController.value.isIdentity();
-
     final surroundColor =
         widget.deskColors?.background ?? const Color(0xFFFAF7F2);
 
     return Container(
       key: _viewportKey,
+      width: double.infinity,
+      height: double.infinity,
       color: surroundColor,
       child: Listener(
         behavior: HitTestBehavior.opaque,
@@ -157,15 +163,40 @@ class _ColoringCanvasViewState extends State<ColoringCanvasView> {
 
           final pt = _globalToLogicalCanvas(event.position);
           if (pt != null) {
+            if (ctrl.selectedSticker != null) {
+              final hit = ctrl.hitTestSticker(pt);
+              if (hit != null) {
+                if (hit.id != ctrl.selectedStickerId) {
+                  ctrl.selectSticker(hit.id);
+                }
+                _isDraggingSticker = true;
+                _strokePointerId = event.pointer;
+                _stickerDragOffset = hit.position - pt;
+                return;
+              } else {
+                ctrl.selectSticker(null);
+              }
+            }
             ctrl.handlePointerDown(pt);
-            if (ctrl.gestureShortcuts &&
-                ctrl.selectedTool != BrushTool.eyedropper) {
+            final stickerUnderHold = ctrl.hitTestSticker(pt);
+            if (stickerUnderHold != null ||
+                (ctrl.gestureShortcuts &&
+                    ctrl.selectedTool != BrushTool.eyedropper)) {
               _holdTimer?.cancel();
-              _holdTimer = Timer(const Duration(milliseconds: 460), () {
+              _holdTimer = Timer(const Duration(milliseconds: 420), () {
                 if (!mounted ||
                     _pointers.length != 1 ||
                     _gestureExceededTapSlop ||
                     _suppressPaintUntilAllUp) {
+                  return;
+                }
+                if (stickerUnderHold != null) {
+                  ctrl.cancelActiveStroke();
+                  ctrl.selectSticker(stickerUnderHold.id);
+                  ctrl.triggerHaptic();
+                  _isDraggingSticker = true;
+                  _stickerDragOffset = stickerUnderHold.position - pt;
+                  _showGestureToast('Sticker Selected');
                   return;
                 }
                 _instantEyedropperActive = true;
@@ -200,6 +231,14 @@ class _ColoringCanvasViewState extends State<ColoringCanvasView> {
             return;
           }
 
+          if (_isDraggingSticker && _strokePointerId == event.pointer) {
+            final pt = _globalToLogicalCanvas(event.position);
+            if (pt != null) {
+              ctrl.updateSelectedSticker(position: pt + _stickerDragOffset);
+            }
+            return;
+          }
+
           if (_suppressPaintUntilAllUp || _strokePointerId != event.pointer) {
             return;
           }
@@ -219,7 +258,10 @@ class _ColoringCanvasViewState extends State<ColoringCanvasView> {
           _pointers.remove(event.pointer);
           _pointerStartPositions.remove(event.pointer);
 
-          if (_instantEyedropperActive) {
+          if (_isDraggingSticker && _strokePointerId == event.pointer) {
+            _isDraggingSticker = false;
+            _strokePointerId = null;
+          } else if (_instantEyedropperActive) {
             _instantEyedropperActive = false;
             ctrl.finishInstantEyedropper();
             _showGestureToast('Color Picked');
@@ -283,167 +325,288 @@ class _ColoringCanvasViewState extends State<ColoringCanvasView> {
         },
         child: Stack(
           children: [
-            InteractiveViewer(
-              transformationController: widget.transformationController,
-              panEnabled: false,
-              scaleEnabled: false,
-              minScale: 0.85,
-              maxScale: 6.0,
-              boundaryMargin: const EdgeInsets.all(200),
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: AspectRatio(
-                    aspectRatio:
-                        kCanvasLogicalSize.width / kCanvasLogicalSize.height,
-                    child: Container(
-                      key: _paperKey,
-                      decoration: BoxDecoration(
-                        color: ctrl.paperColor,
-                        borderRadius: BorderRadius.circular(14),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.12),
-                            blurRadius: 18,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
+            Positioned.fill(
+              child: ClipRect(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final vw = constraints.maxWidth;
+                    final vh = constraints.maxHeight;
+                    if (_lockedPaperSize == null ||
+                        _lockedLogicalSize != ctrl.canvasLogicalSize ||
+                        (_lockedViewportWidth - vw).abs() > 2.0 ||
+                        (_lockedViewportHeight - vh).abs() > 2.0) {
+                      _lockedViewportWidth = vw;
+                      _lockedViewportHeight = vh;
+                      _lockedLogicalSize = ctrl.canvasLogicalSize;
+                      final fit = applyBoxFit(
+                        BoxFit.contain,
+                        ctrl.canvasLogicalSize,
+                        Size(
+                          math.max(120.0, vw - 20.0),
+                          math.max(120.0, vh - 20.0),
+                        ),
+                      );
+                      _lockedPaperSize = fit.destination;
+                      _lockedPaperOffset = Offset(
+                        (vw - _lockedPaperSize!.width) * 0.5,
+                        math.max(
+                          10.0,
+                          (vh - _lockedPaperSize!.height) * 0.5,
+                        ),
+                      );
+                    }
+                    final paperSize = _lockedPaperSize!;
+                    final paperOffset = _lockedPaperOffset!;
+
+                    return ValueListenableBuilder<Matrix4>(
+                      valueListenable: widget.transformationController,
+                      child: SizedBox(
+                        width: vw,
+                        height: vh,
                         child: Stack(
-                          fit: StackFit.expand,
+                          clipBehavior: Clip.none,
                           children: [
-                            // Layer 1: Configurable paper tone + subtle tactile paper grain
-                            ColoredBox(color: ctrl.paperColor),
-                            if (ctrl.paperTexture != PaperTextureKind.smooth)
-                              IgnorePointer(
-                                child: RepaintBoundary(
-                                  child: CustomPaint(
-                                    painter: PaperTexturePainter(
-                                      kind: ctrl.paperTexture,
-                                    ),
-                                  ),
-                                ),
-                              ),
-
-                            // Layer 2: Committed coloring + live active stroke
-                            CustomPaint(
-                              painter: _ColoringLayerPainter(
-                                committedImage: ctrl.currentLayerImage,
-                                activeStroke: ctrl.activeStroke,
-                                textures: ctrl.textures,
-                                pointCount:
-                                    ctrl.activeStroke?.points.length ?? 0,
-                                hasClipMask:
-                                    ctrl.activeStroke?.clipMask != null,
-                              ),
-                            ),
-
-                            // 1-Tap Finishing Overlay (glow, grain, sparkle, vignette)
-                            if (ctrl.finishingEffect != FinishingEffectKind.none)
-                              IgnorePointer(
-                                child: CustomPaint(
-                                  painter: FinishingEffectPainter(
-                                    effect: ctrl.finishingEffect,
-                                    intensity: ctrl.effectIntensity,
-                                  ),
-                                ),
-                              ),
-
-                            // Layer 3: Crisp black outlines always on top
-                            IgnorePointer(
+                            Positioned(
+                              left: paperOffset.dx,
+                              top: paperOffset.dy,
+                              width: paperSize.width,
+                              height: paperSize.height,
                               child: RepaintBoundary(
-                                child: CustomPaint(
-                                  painter: _OutlineLayerPainter(
-                                    outlineOverlay:
-                                        ctrl.currentArt?.outlineOverlay,
+                              child: Container(
+                                key: _paperKey,
+                                decoration: BoxDecoration(
+                                  color: ctrl.currentPage.isSticker
+                                      ? Colors.transparent
+                                      : ctrl.paperColor,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: ctrl.currentPage.isSticker
+                                      ? null
+                                      : Border.all(
+                                          color: Colors.black
+                                              .withValues(alpha: 0.08),
+                                          width: 1,
+                                        ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: 0.12),
+                                      blurRadius: 18,
+                                      offset: const Offset(0, 6),
+                                    ),
+                                  ],
+                                ),
+                                child: ClipRRect(
+                                  key: const ValueKey('canvas_paper_surface'),
+                                  borderRadius: BorderRadius.circular(14),
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      // Layer 1: Sticker transparency mat + vinyl cutout, OR full paper tone & grain
+                                      if (ctrl.currentPage.isSticker) ...[
+                                        const CustomPaint(
+                                          painter:
+                                              TransparencyCheckerboardPainter(),
+                                        ),
+                                        CustomPaint(
+                                          painter: StickerVinylBasePainter(
+                                            stickerBaseImage:
+                                                ctrl.currentArt?.stickerBaseImage,
+                                            paperColor: ctrl.paperColor,
+                                            paperTexture: ctrl.paperTexture,
+                                          ),
+                                        ),
+                                      ] else ...[
+                                        ColoredBox(color: ctrl.paperColor),
+                                        if (ctrl.paperTexture !=
+                                            PaperTextureKind.smooth)
+                                          IgnorePointer(
+                                            child: RepaintBoundary(
+                                              child: CustomPaint(
+                                                painter: PaperTexturePainter(
+                                                  kind: ctrl.paperTexture,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+
+                                      // Layer 2: Committed coloring + live active stroke
+                                      CustomPaint(
+                                        painter: _ColoringLayerPainter(
+                                          logicalSize: ctrl.canvasLogicalSize,
+                                          committedImage: ctrl.currentLayerImage,
+                                          stickerBaseImage:
+                                              ctrl.currentArt?.stickerBaseImage,
+                                          activeStroke: ctrl.activeStroke,
+                                          textures: ctrl.textures,
+                                          pointCount:
+                                              ctrl.activeStroke?.points.length ??
+                                                  0,
+                                          hasClipMask:
+                                              ctrl.activeStroke?.clipMask != null,
+                                        ),
+                                      ),
+
+                                      // 1-Tap Finishing Overlay (glow, grain, sparkle, vignette)
+                                      if (ctrl.finishingEffect !=
+                                          FinishingEffectKind.none)
+                                        IgnorePointer(
+                                          child: CustomPaint(
+                                            painter: FinishingEffectPainter(
+                                              effect: ctrl.finishingEffect,
+                                              intensity: ctrl.effectIntensity,
+                                            ),
+                                          ),
+                                        ),
+
+                                      // Layer 3: Crisp black outlines always on top
+                                      IgnorePointer(
+                                        child: RepaintBoundary(
+                                          child: CustomPaint(
+                                            painter: _OutlineLayerPainter(
+                                              outlineOverlay:
+                                                  ctrl.currentArt?.outlineOverlay,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+
+                                      // Placed stickers layer (strictly clipped by outer ClipRRect!)
+                                      if (ctrl.currentStickers.isNotEmpty)
+                                        IgnorePointer(
+                                          child: CustomPaint(
+                                            painter: _PlacedStickersPainter(
+                                              stickers: ctrl.currentStickers,
+                                              selectedStickerId:
+                                                  ctrl.selectedStickerId,
+                                              logicalSize: ctrl.canvasLogicalSize,
+                                              paperColor: ctrl.paperColor,
+                                              accentColor:
+                                                  widget.deskColors?.accent ??
+                                                      const Color(0xFF3B82F6),
+                                            ),
+                                          ),
+                                        ),
+
+                                      // Subtle Symmetry axis guide lines
+                                      if (ctrl.symmetryMode != SymmetryMode.off)
+                                        IgnorePointer(
+                                          child: CustomPaint(
+                                            painter: _SymmetryGuidePainter(
+                                              mode: ctrl.symmetryMode,
+                                              color: widget.deskColors?.accent ??
+                                                  const Color(0xFF3B82F6),
+                                            ),
+                                          ),
+                                        ),
+
+                                      // Eyedropper loupe preview
+                                      if (ctrl.eyedropperPoint != null &&
+                                          ctrl.eyedropperColor != null)
+                                        _EyedropperLoupe(
+                                          logicalPoint: ctrl.eyedropperPoint!,
+                                          logicalSize: ctrl.canvasLogicalSize,
+                                          color: ctrl.eyedropperColor!,
+                                        ),
+
+                                      if (ctrl.isLoadingPage)
+                                        Container(
+                                          color: (widget.deskColors?.surface ??
+                                                  Colors.white)
+                                              .withValues(alpha: 0.82),
+                                          child: Center(
+                                            child: CircularProgressIndicator(
+                                              color: widget.deskColors?.accent,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
                                   ),
                                 ),
                               ),
                             ),
-
-                            // Subtle Symmetry axis guide lines
-                            if (ctrl.symmetryMode != SymmetryMode.off)
-                              IgnorePointer(
-                                child: CustomPaint(
-                                  painter: _SymmetryGuidePainter(
-                                    mode: ctrl.symmetryMode,
-                                    color: widget.deskColors?.accent ??
-                                        const Color(0xFF3B82F6),
-                                  ),
-                                ),
-                              ),
-
-                            // Eyedropper loupe preview
-                            if (ctrl.eyedropperPoint != null &&
-                                ctrl.eyedropperColor != null)
-                              _EyedropperLoupe(
-                                logicalPoint: ctrl.eyedropperPoint!,
-                                color: ctrl.eyedropperColor!,
-                              ),
-
-                            if (ctrl.isLoadingPage)
-                              Container(
-                                color: (widget.deskColors?.surface ?? Colors.white)
-                                    .withValues(alpha: 0.82),
-                                child: Center(
-                                  child: CircularProgressIndicator(
-                                    color: widget.deskColors?.accent,
-                                  ),
-                                ),
-                              ),
+                            ),
                           ],
                         ),
                       ),
-                    ),
-                  ),
+                      builder: (_, matrix, cachedCanvas) => Transform(
+                        transform: matrix,
+                        alignment: Alignment.topLeft,
+                        child: cachedCanvas,
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
 
-            // Subtle zoom level & reset chip when zoomed/panned
-            if (isZoomed)
-              Positioned(
-                top: 8,
-                right: 10,
-                child: Material(
-                  color: const Color(0xFF0F172A).withValues(alpha: 0.82),
-                  borderRadius: BorderRadius.circular(20),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(20),
-                    onTap: () {
-                      widget.transformationController.value = Matrix4.identity();
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 5),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '${(currentScale * 100).round()}%',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                            ),
+            // Subtle zoom level & reset chip when zoomed/panned (isolated listenable rebuild)
+            ValueListenableBuilder<Matrix4>(
+              valueListenable: widget.transformationController,
+              builder: (_, matrix, _) {
+                final currentScale = matrix.getMaxScaleOnAxis();
+                final isZoomed =
+                    (currentScale - 1.0).abs() > 0.04 || !matrix.isIdentity();
+                if (!isZoomed) return const SizedBox.shrink();
+                return Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 8,
+                  child: Center(
+                    child: Material(
+                      color: (widget.deskColors?.surface ?? Colors.white)
+                          .withValues(alpha: 0.94),
+                      elevation: 2,
+                      shadowColor:
+                          widget.deskColors?.shadow ?? Colors.black26,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                        side: BorderSide(
+                          color: widget.deskColors?.border ??
+                              const Color(0xFFE2E8F0),
+                        ),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () {
+                          widget.transformationController.value =
+                              Matrix4.identity();
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 5,
                           ),
-                          const SizedBox(width: 5),
-                          const Text(
-                            'Reset',
-                            style: TextStyle(
-                              color: Color(0xFF93C5FD),
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                            ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '${(currentScale * 100).round()}%',
+                                style: TextStyle(
+                                  color: widget.deskColors?.textPrimary ??
+                                      const Color(0xFF0F172A),
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                'Reset',
+                                style: TextStyle(
+                                  color: widget.deskColors?.accent ??
+                                      const Color(0xFF2563EB),
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ),
+                );
+              },
+            ),
 
             // Brief non-blocking gesture pill toast (Undo / Redo / Color Picked)
             if (_gestureToast != null)
@@ -483,14 +646,18 @@ class _ColoringCanvasViewState extends State<ColoringCanvasView> {
 
 class _ColoringLayerPainter extends CustomPainter {
   const _ColoringLayerPainter({
+    required this.logicalSize,
     required this.committedImage,
+    required this.stickerBaseImage,
     required this.activeStroke,
     required this.textures,
     required this.pointCount,
     required this.hasClipMask,
   });
 
+  final Size logicalSize;
   final ui.Image? committedImage;
+  final ui.Image? stickerBaseImage;
   final StrokeData? activeStroke;
   final TextureCache textures;
   final int pointCount;
@@ -500,16 +667,19 @@ class _ColoringLayerPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.scale(
-      size.width / kCanvasLogicalSize.width,
-      size.height / kCanvasLogicalSize.height,
+      size.width / logicalSize.width,
+      size.height / logicalSize.height,
     );
 
     final fullRect = Rect.fromLTWH(
       0,
       0,
-      kCanvasLogicalSize.width,
-      kCanvasLogicalSize.height,
+      logicalSize.width,
+      logicalSize.height,
     );
+    if (stickerBaseImage != null) {
+      canvas.saveLayer(fullRect, Paint());
+    }
     final stroke = activeStroke;
     final mask = stroke?.clipMask;
     final isErasing = stroke?.tool == BrushTool.eraser;
@@ -517,7 +687,7 @@ class _ColoringLayerPainter extends CustomPainter {
         ? const <List<Offset>>[]
         : SymmetryGeometry.expandPoints(
             stroke.points,
-            kCanvasLogicalSize,
+            logicalSize,
             stroke.symmetryMode,
           );
 
@@ -597,15 +767,99 @@ class _ColoringLayerPainter extends CustomPainter {
       }
     }
 
+    if (stickerBaseImage != null) {
+      canvas.drawImage(
+        stickerBaseImage!,
+        Offset.zero,
+        Paint()..blendMode = BlendMode.dstIn,
+      );
+      canvas.restore();
+    }
+
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(covariant _ColoringLayerPainter oldDelegate) =>
+      oldDelegate.logicalSize != logicalSize ||
       oldDelegate.committedImage != committedImage ||
+      oldDelegate.stickerBaseImage != stickerBaseImage ||
       oldDelegate.activeStroke != activeStroke ||
       oldDelegate.pointCount != pointCount ||
       oldDelegate.hasClipMask != hasClipMask;
+}
+
+class _PlacedStickersPainter extends CustomPainter {
+  const _PlacedStickersPainter({
+    required this.stickers,
+    required this.selectedStickerId,
+    required this.logicalSize,
+    required this.paperColor,
+    required this.accentColor,
+  });
+
+  final List<PlacedSticker> stickers;
+  final String? selectedStickerId;
+  final Size logicalSize;
+  final Color paperColor;
+  final Color accentColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(
+      size.width / logicalSize.width,
+      size.height / logicalSize.height,
+    );
+
+    final lightPaper = paperColor.computeLuminance() > 0.5;
+    for (final s in stickers) {
+      final img = s.image as ui.Image?;
+      if (img == null) continue;
+      canvas.save();
+      canvas.translate(s.position.dx, s.position.dy);
+      canvas.rotate(s.angleDeg * math.pi / 180.0);
+      final dims = s.logicalDimensions;
+      final dst = Rect.fromCenter(
+        center: Offset.zero,
+        width: dims.width,
+        height: dims.height,
+      );
+      final paint = Paint()..filterQuality = FilterQuality.medium;
+      if (s.isCardAsset && lightPaper) {
+        paint.blendMode = BlendMode.multiply;
+      }
+      canvas.drawImageRect(
+        img,
+        Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+        dst,
+        paint,
+      );
+      if (s.id == selectedStickerId) {
+        canvas.drawRect(
+          dst,
+          Paint()
+            ..color = accentColor
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 4.0,
+        );
+        final corner = Offset(dst.right, dst.bottom);
+        canvas.drawCircle(corner, 12.0, Paint()..color = accentColor);
+        canvas.drawCircle(corner, 6.0, Paint()..color = Colors.white);
+      }
+      canvas.restore();
+    }
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _PlacedStickersPainter oldDelegate) =>
+      oldDelegate.stickers != stickers ||
+      oldDelegate.selectedStickerId != selectedStickerId ||
+      oldDelegate.logicalSize != logicalSize ||
+      oldDelegate.paperColor != paperColor ||
+      oldDelegate.accentColor != accentColor;
 }
 
 class _OutlineLayerPainter extends CustomPainter {
@@ -697,10 +951,12 @@ class _SymmetryGuidePainter extends CustomPainter {
 class _EyedropperLoupe extends StatelessWidget {
   const _EyedropperLoupe({
     required this.logicalPoint,
+    required this.logicalSize,
     required this.color,
   });
 
   final Offset logicalPoint;
+  final Size logicalSize;
   final Color color;
 
   @override
@@ -708,8 +964,8 @@ class _EyedropperLoupe extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final x =
-            (logicalPoint.dx / kCanvasLogicalSize.width) * constraints.maxWidth;
-        final y = (logicalPoint.dy / kCanvasLogicalSize.height) *
+            (logicalPoint.dx / logicalSize.width) * constraints.maxWidth;
+        final y = (logicalPoint.dy / logicalSize.height) *
             constraints.maxHeight;
         final top = (y - 78).clamp(8.0, constraints.maxHeight - 64);
         final left = (x - 28).clamp(8.0, constraints.maxWidth - 64);

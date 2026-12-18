@@ -1,10 +1,11 @@
 import 'dart:math' as math;
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../engine/canvas_controller.dart';
 import '../../theme/art_desk_theme.dart';
 
 /// Collapsible edge vertical Brush Size & Opacity sliders for Studio mode,
-/// adapting cleanly to short viewports so it never overflows vertically.
+/// with + above and - below each slider and instant zero-lag vertical touch tracking.
 class LeftEdgeSliders extends StatefulWidget {
   const LeftEdgeSliders({
     super.key,
@@ -26,19 +27,31 @@ class LeftEdgeSliders extends StatefulWidget {
 class _LeftEdgeSlidersState extends State<LeftEdgeSliders> {
   bool _collapsed = false;
 
+  void _stepSize(int delta) {
+    final next = (widget.controller.brushSize.round() + delta).clamp(1, 64);
+    widget.controller.setBrushSize(next.toDouble());
+  }
+
+  void _stepOpacity(int deltaPct) {
+    final curPct = (widget.controller.brushOpacity * 100).round();
+    final nextPct = (curPct + deltaPct).clamp(10, 100);
+    widget.controller.setBrushOpacity(nextPct / 100.0);
+  }
+
   @override
   Widget build(BuildContext context) {
     final ctrl = widget.controller;
     final colors = widget.deskColors;
     final previewColor = ctrl.selectedSwatch.representativeColor;
+    final sizePx = ctrl.brushSize.round().clamp(1, 64);
+    final opacityPct = (ctrl.brushOpacity * 100).round().clamp(10, 100);
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final availH = constraints.maxHeight.isFinite
             ? constraints.maxHeight
-            : 360.0;
-        // Dynamically scale each slider track height when vertical space is tight
-        final sliderH = ((availH - 120) * 0.45).clamp(58.0, 108.0);
+            : 400.0;
+        final sliderH = ((availH - 224) * 0.48).clamp(44.0, 104.0);
 
         return AnimatedSize(
           duration: const Duration(milliseconds: 200),
@@ -55,8 +68,8 @@ class _LeftEdgeSlidersState extends State<LeftEdgeSliders> {
                   onTap: () => setState(() => _collapsed = false),
                 )
               : Container(
-                  width: 58,
-                  constraints: BoxConstraints(maxHeight: math.max(120, availH)),
+                  width: 56,
+                  constraints: BoxConstraints(maxHeight: math.max(140, availH)),
                   padding: const EdgeInsets.symmetric(
                     vertical: 8,
                     horizontal: 4,
@@ -73,98 +86,141 @@ class _LeftEdgeSlidersState extends State<LeftEdgeSliders> {
                       ),
                     ],
                   ),
-                  child: SingleChildScrollView(
-                    physics: const ClampingScrollPhysics(),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // Live circular tip preview (tap to collapse)
-                        GestureDetector(
-                          onTap: () => setState(() => _collapsed = true),
-                          child: Container(
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              color: colors.surfaceMuted,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: colors.border),
-                            ),
-                            child: Center(
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 120),
-                                width: (ctrl.brushSize / 64.0 * 26.0)
-                                    .clamp(5.0, 28.0),
-                                height: (ctrl.brushSize / 64.0 * 26.0)
-                                    .clamp(5.0, 28.0),
-                                decoration: BoxDecoration(
-                                  color: previewColor.withValues(
-                                    alpha: ctrl.brushOpacity.clamp(0.12, 1.0),
-                                  ),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: previewColor.computeLuminance() > 0.78
-                                        ? colors.textPrimary
-                                            .withValues(alpha: 0.45)
-                                        : colors.surface,
-                                    width: 1.5,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color:
-                                          previewColor.withValues(alpha: 0.25),
-                                      blurRadius: 4,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(
+                      width: 48,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // Live circular tip preview (tap to collapse)
+                          GestureDetector(
+                            onTap: () => setState(() => _collapsed = true),
+                            child: Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: colors.surfaceMuted,
+                                shape: BoxShape.circle,
+                                border: Border.all(color: colors.border),
+                              ),
+                              child: Center(
+                                child: Container(
+                                  width: (ctrl.brushSize / 64.0 * 24.0)
+                                      .clamp(2.5, 26.0),
+                                  height: (ctrl.brushSize / 64.0 * 24.0)
+                                      .clamp(2.5, 26.0),
+                                  decoration: BoxDecoration(
+                                    color: previewColor.withValues(
+                                      alpha: ctrl.brushOpacity.clamp(0.12, 1.0),
                                     ),
-                                  ],
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: previewColor.computeLuminance() > 0.78
+                                          ? colors.textPrimary
+                                              .withValues(alpha: 0.45)
+                                          : colors.surface,
+                                      width: 1.5,
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: previewColor.withValues(
+                                          alpha: 0.25,
+                                        ),
+                                        blurRadius: 4,
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 5),
-                        Text(
-                          '${ctrl.brushSize.round()}px',
-                          style: TextStyle(
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w700,
-                            color: colors.textSecondary,
+                          const SizedBox(height: 5),
+
+                          // Size Readout + Vertical (+/-) Slider
+                          Text(
+                            '${sizePx}px',
+                            key: const ValueKey('lbl_brush_size_px'),
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              color: colors.textPrimary,
+                            ),
                           ),
-                        ),
-                        _VerticalMiniSlider(
-                          height: sliderH,
-                          value: ctrl.brushSize,
-                          min: 2,
-                          max: 64,
-                          accent: colors.accent,
-                          trackColor: colors.border,
-                          onChanged: ctrl.setBrushSize,
-                        ),
-                        const SizedBox(height: 4),
-                        Container(
-                          height: 1,
-                          width: 30,
-                          color: colors.border,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${(ctrl.brushOpacity * 100).round()}%',
-                          style: TextStyle(
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w700,
-                            color: colors.textSecondary,
+                          const SizedBox(height: 3),
+                          _StepBtn(
+                            key: const ValueKey('btn_size_plus'),
+                            icon: Icons.add_rounded,
+                            enabled: sizePx < 64,
+                            colors: colors,
+                            onTap: () => _stepSize(1),
                           ),
-                        ),
-                        _VerticalMiniSlider(
-                          height: sliderH,
-                          value: ctrl.brushOpacity,
-                          min: 0.1,
-                          max: 1.0,
-                          accent: colors.accent,
-                          trackColor: colors.border,
-                          onChanged: ctrl.setBrushOpacity,
-                        ),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Row(
+                          _SmoothVerticalSlider(
+                            key: const ValueKey('slider_brush_size'),
+                            height: sliderH,
+                            value: ctrl.brushSize,
+                            min: 1.0,
+                            max: 64.0,
+                            accent: colors.accent,
+                            trackColor: colors.border,
+                            thumbRingColor: colors.surface,
+                            onChanged: ctrl.setBrushSize,
+                          ),
+                          _StepBtn(
+                            key: const ValueKey('btn_size_minus'),
+                            icon: Icons.remove_rounded,
+                            enabled: sizePx > 1,
+                            colors: colors,
+                            onTap: () => _stepSize(-1),
+                          ),
+
+                          const SizedBox(height: 6),
+                          Container(
+                            height: 1,
+                            width: 30,
+                            color: colors.border,
+                          ),
+                          const SizedBox(height: 6),
+
+                          // Opacity Readout + Vertical (+/-) Slider
+                          Text(
+                            '$opacityPct%',
+                            key: const ValueKey('lbl_brush_opacity_pct'),
+                            style: TextStyle(
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          _StepBtn(
+                            key: const ValueKey('btn_opacity_plus'),
+                            icon: Icons.add_rounded,
+                            enabled: opacityPct < 100,
+                            colors: colors,
+                            onTap: () => _stepOpacity(1),
+                          ),
+                          _SmoothVerticalSlider(
+                            key: const ValueKey('slider_brush_opacity'),
+                            height: sliderH,
+                            value: ctrl.brushOpacity,
+                            min: 0.1,
+                            max: 1.0,
+                            accent: colors.accent,
+                            trackColor: colors.border,
+                            thumbRingColor: colors.surface,
+                            onChanged: ctrl.setBrushOpacity,
+                          ),
+                          _StepBtn(
+                            key: const ValueKey('btn_opacity_minus'),
+                            icon: Icons.remove_rounded,
+                            enabled: opacityPct > 10,
+                            colors: colors,
+                            onTap: () => _stepOpacity(-1),
+                          ),
+
+                          const SizedBox(height: 4),
+                          Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               if (widget.onFlipEdge != null)
@@ -196,13 +252,238 @@ class _LeftEdgeSlidersState extends State<LeftEdgeSliders> {
                               ),
                             ],
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
         );
       },
+    );
+  }
+}
+
+/// Smooth zero-slop vertical slider:
+/// - Dragging anywhere tracks 1:1 from the current value (never freezes on slop then jumps).
+/// - Tapping sets the tapped position directly.
+class _SmoothVerticalSlider extends StatefulWidget {
+  const _SmoothVerticalSlider({
+    super.key,
+    required this.height,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.accent,
+    required this.trackColor,
+    required this.thumbRingColor,
+    required this.onChanged,
+  });
+
+  final double height;
+  final double value;
+  final double min;
+  final double max;
+  final Color accent;
+  final Color trackColor;
+  final Color thumbRingColor;
+  final ValueChanged<double> onChanged;
+
+  @override
+  State<_SmoothVerticalSlider> createState() => _SmoothVerticalSliderState();
+}
+
+class _SmoothVerticalSliderState extends State<_SmoothVerticalSlider> {
+  static const double _thumbRadius = 7.0;
+  double _dragStartValue = 0.0;
+  double _dragStartY = 0.0;
+  bool _isDragging = false;
+
+  double get _usableTrack => math.max(16.0, widget.height - _thumbRadius * 2);
+
+  double _valueFromLocalY(double localY) {
+    final norm =
+        (1.0 - ((localY - _thumbRadius) / _usableTrack)).clamp(0.0, 1.0);
+    return widget.min + norm * (widget.max - widget.min);
+  }
+
+  void _onDragDown(DragDownDetails details) {
+    _isDragging = true;
+    _dragStartY = details.localPosition.dy;
+    _dragStartValue = widget.value.clamp(widget.min, widget.max);
+  }
+
+  void _onDragUpdate(DragUpdateDetails details) {
+    if (!_isDragging) {
+      _isDragging = true;
+      _dragStartY = details.localPosition.dy;
+      _dragStartValue = widget.value.clamp(widget.min, widget.max);
+    }
+    final deltaY = details.localPosition.dy - _dragStartY;
+    final normDelta = -deltaY / _usableTrack;
+    final next = (_dragStartValue + normDelta * (widget.max - widget.min))
+        .clamp(widget.min, widget.max);
+    widget.onChanged(next);
+  }
+
+  void _onDragEnd([DragEndDetails? _]) {
+    _isDragging = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final norm = ((widget.value.clamp(widget.min, widget.max) - widget.min) /
+            (widget.max - widget.min))
+        .clamp(0.0, 1.0);
+    final thumbY = _thumbRadius + (1.0 - norm) * _usableTrack;
+
+    return RawGestureDetector(
+      behavior: HitTestBehavior.opaque,
+      gestures: {
+        VerticalDragGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<VerticalDragGestureRecognizer>(
+          () => VerticalDragGestureRecognizer(),
+          (instance) {
+            instance
+              ..onDown = _onDragDown
+              ..onUpdate = _onDragUpdate
+              ..onEnd = _onDragEnd
+              ..onCancel = _onDragEnd;
+          },
+        ),
+        TapGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
+          () => TapGestureRecognizer(),
+          (instance) {
+            instance.onTapUp = (d) {
+              widget.onChanged(_valueFromLocalY(d.localPosition.dy));
+            };
+          },
+        ),
+      },
+      child: SizedBox(
+        width: 40,
+        height: widget.height,
+        child: CustomPaint(
+          painter: _VerticalSliderPainter(
+            thumbY: thumbY,
+            thumbRadius: _thumbRadius,
+            accent: widget.accent,
+            trackColor: widget.trackColor,
+            thumbRingColor: widget.thumbRingColor,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _VerticalSliderPainter extends CustomPainter {
+  const _VerticalSliderPainter({
+    required this.thumbY,
+    required this.thumbRadius,
+    required this.accent,
+    required this.trackColor,
+    required this.thumbRingColor,
+  });
+
+  final double thumbY;
+  final double thumbRadius;
+  final Color accent;
+  final Color trackColor;
+  final Color thumbRingColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final cx = size.width * 0.5;
+    final topY = thumbRadius;
+    final bottomY = size.height - thumbRadius;
+
+    // Inactive background track
+    canvas.drawLine(
+      Offset(cx, topY),
+      Offset(cx, bottomY),
+      Paint()
+        ..color = trackColor
+        ..strokeWidth = 4.5
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // Active filled track (from bottom up to thumb)
+    canvas.drawLine(
+      Offset(cx, bottomY),
+      Offset(cx, thumbY),
+      Paint()
+        ..color = accent
+        ..strokeWidth = 4.5
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // Thumb shadow + outer ring + accent core
+    canvas.drawCircle(
+      Offset(cx, thumbY + 1),
+      thumbRadius + 0.5,
+      Paint()..color = Colors.black.withValues(alpha: 0.18),
+    );
+    canvas.drawCircle(
+      Offset(cx, thumbY),
+      thumbRadius,
+      Paint()..color = thumbRingColor,
+    );
+    canvas.drawCircle(
+      Offset(cx, thumbY),
+      thumbRadius - 2.0,
+      Paint()..color = accent,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _VerticalSliderPainter oldDelegate) =>
+      oldDelegate.thumbY != thumbY ||
+      oldDelegate.accent != accent ||
+      oldDelegate.trackColor != trackColor;
+}
+
+class _StepBtn extends StatelessWidget {
+  const _StepBtn({
+    super.key,
+    required this.icon,
+    required this.enabled,
+    required this.colors,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final bool enabled;
+  final ArtDeskColors colors;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: enabled
+          ? colors.surfaceMuted
+          : colors.surfaceMuted.withValues(alpha: 0.4),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: BorderSide(
+          color: enabled ? colors.border : colors.border.withValues(alpha: 0.4),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        child: SizedBox(
+          width: 28,
+          height: 19,
+          child: Icon(
+            icon,
+            size: 13.5,
+            color: enabled
+                ? colors.textPrimary
+                : colors.textSecondary.withValues(alpha: 0.35),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -266,53 +547,6 @@ class _CollapsedTab extends StatelessWidget {
                 color: colors.textSecondary,
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _VerticalMiniSlider extends StatelessWidget {
-  const _VerticalMiniSlider({
-    required this.height,
-    required this.value,
-    required this.min,
-    required this.max,
-    required this.accent,
-    required this.trackColor,
-    required this.onChanged,
-  });
-
-  final double height;
-  final double value;
-  final double min;
-  final double max;
-  final Color accent;
-  final Color trackColor;
-  final ValueChanged<double> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: height,
-      width: 34,
-      child: RotatedBox(
-        quarterTurns: 3,
-        child: SliderTheme(
-          data: SliderTheme.of(context).copyWith(
-            trackHeight: 4,
-            thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7.0),
-            overlayShape: const RoundSliderOverlayShape(overlayRadius: 13),
-            activeTrackColor: accent,
-            inactiveTrackColor: trackColor,
-            thumbColor: accent,
-          ),
-          child: Slider(
-            value: value.clamp(min, max),
-            min: min,
-            max: max,
-            onChanged: onChanged,
           ),
         ),
       ),

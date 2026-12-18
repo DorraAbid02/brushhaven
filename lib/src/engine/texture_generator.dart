@@ -7,6 +7,13 @@ import '../models/coloring_models.dart';
 /// Generates and caches tileable procedural texture shaders (`ui.ImageShader`).
 class TextureCache {
   final Map<String, ui.Image> _tileImages = {};
+  final Map<String, ui.ImageShader> _shaderCache = {};
+  static final Float64List _identityMatrix = Float64List.fromList(<double>[
+    1, 0, 0, 0,
+    0, 1, 0, 0,
+    0, 0, 1, 0,
+    0, 0, 0, 1,
+  ]);
 
   String _key(
     TexturePatternKind kind,
@@ -42,26 +49,26 @@ class TextureCache {
     return img;
   }
 
-  /// Synchronously returns an [ImageShader] if cached, or `null` while warming up.
+  /// Synchronously returns a cached [ImageShader], or `null` while warming up.
   ui.ImageShader? getCachedShader(
     TexturePatternKind kind,
     Color foreground,
     Color background, {
     double tileSize = 64,
   }) {
-    final img = _tileImages[_key(kind, foreground, background, tileSize)];
+    final k = _key(kind, foreground, background, tileSize);
+    final cachedShader = _shaderCache[k];
+    if (cachedShader != null) return cachedShader;
+    final img = _tileImages[k];
     if (img == null) return null;
-    return ui.ImageShader(
+    final shader = ui.ImageShader(
       img,
       TileMode.repeated,
       TileMode.repeated,
-      Float64List.fromList(<double>[
-        1, 0, 0, 0,
-        0, 1, 0, 0,
-        0, 0, 1, 0,
-        0, 0, 0, 1,
-      ]),
+      _identityMatrix,
     );
+    _shaderCache[k] = shader;
+    return shader;
   }
 
   Future<ui.ImageShader> getOrBuildShader(
@@ -70,26 +77,30 @@ class TextureCache {
     Color background, {
     double tileSize = 64,
   }) async {
+    final k = _key(kind, foreground, background, tileSize);
+    final cachedShader = _shaderCache[k];
+    if (cachedShader != null) return cachedShader;
     final img = await getTileImage(
       kind,
       foreground,
       background,
       tileSize: tileSize,
     );
-    return ui.ImageShader(
+    final shader = ui.ImageShader(
       img,
       TileMode.repeated,
       TileMode.repeated,
-      Float64List.fromList(<double>[
-        1, 0, 0, 0,
-        0, 1, 0, 0,
-        0, 0, 1, 0,
-        0, 0, 0, 1,
-      ]),
+      _identityMatrix,
     );
+    _shaderCache[k] = shader;
+    return shader;
   }
 
   void dispose() {
+    for (final shader in _shaderCache.values) {
+      shader.dispose();
+    }
+    _shaderCache.clear();
     for (final img in _tileImages.values) {
       img.dispose();
     }
@@ -106,6 +117,10 @@ class TextureCache {
   }) {
     final w = size.width;
     final h = size.height;
+    if (w <= 0 || h <= 0) return;
+
+    canvas.save();
+    canvas.clipRect(Rect.fromLTWH(0, 0, w, h));
 
     canvas.drawRect(
       Rect.fromLTWH(0, 0, w, h),
@@ -233,5 +248,6 @@ class TextureCache {
         }
         break;
     }
+    canvas.restore();
   }
 }

@@ -1,5 +1,6 @@
 ﻿import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import '../models/coloring_models.dart';
 import 'texture_generator.dart';
@@ -474,6 +475,35 @@ class BrushRenderer {
   // TIP SHAPE STAMPING & BASE PAINTS
   // ---------------------------------------------------------------------------
 
+  static ui.Shader? _buildStrokeGradientShader(StrokeData stroke, double w) {
+    if (stroke.swatch.kind != SwatchKind.gradient ||
+        stroke.swatch.colors.length < 2) {
+      return null;
+    }
+    final pts = stroke.points;
+    final colors = stroke.swatch.colors;
+    final stops = stroke.swatch.stops ??
+        List<double>.generate(
+          colors.length,
+          (i) => i / (colors.length - 1),
+        );
+    if (pts.length >= 2) {
+      final start = pts.first;
+      final end = pts.last;
+      if ((end - start).distance >= 8.0) {
+        return ui.Gradient.linear(start, end, colors, stops);
+      }
+    }
+    final center = pts.isEmpty ? Offset.zero : pts.first;
+    final span = math.max(36.0, w * 1.8);
+    return ui.Gradient.linear(
+      center - Offset(span * 0.5, span * 0.5),
+      center + Offset(span * 0.5, span * 0.5),
+      colors,
+      stops,
+    );
+  }
+
   static Paint _baseStrokePaint(
     StrokeData stroke,
     Rect bounds,
@@ -490,18 +520,25 @@ class BrushRenderer {
       ..color = stroke.swatch.representativeColor.withValues(alpha: opacity);
 
     if (stroke.swatch.kind == SwatchKind.gradient) {
-      final grad = stroke.swatch.toGradient();
-      if (grad != null) {
-        paint.shader = grad.createShader(bounds);
+      final shader = _buildStrokeGradientShader(stroke, strokeWidth);
+      if (shader != null) {
+        paint.shader = shader;
         paint.color = Colors.white.withValues(alpha: opacity);
       }
     } else if (stroke.swatch.kind == SwatchKind.texture &&
         stroke.swatch.textureKind != null) {
       final shader = textures.getCachedShader(
-        stroke.swatch.textureKind!,
-        stroke.swatch.primaryColor,
-        stroke.swatch.secondaryColor,
-      );
+            stroke.swatch.textureKind!,
+            stroke.swatch.primaryColor,
+            stroke.swatch.secondaryColor,
+            tileSize: 64,
+          ) ??
+          textures.getCachedShader(
+            stroke.swatch.textureKind!,
+            stroke.swatch.primaryColor,
+            stroke.swatch.secondaryColor,
+            tileSize: 48,
+          );
       if (shader != null) {
         paint.shader = shader;
         paint.color = Colors.white.withValues(alpha: opacity);
@@ -758,14 +795,20 @@ class BrushRenderer {
     final radius = w * 0.85;
     final paint = Paint()..style = PaintingStyle.fill;
 
+    final isGrad = stroke.swatch.kind == SwatchKind.gradient;
     for (int s = 0; s < samples.length; s++) {
       final p = samples[s];
-      final color = stroke.swatch.sampleAt(s / math.max(1, samples.length - 1));
+      final stepT = samples.length == 1
+          ? 0.0
+          : s / math.max(1, samples.length - 1);
       for (int i = 0; i < countPerStep; i++) {
         final angle = rng.nextDouble() * 2 * math.pi;
         final r = math.pow(rng.nextDouble(), 1.35).toDouble() * radius;
         final dotR = 0.7 + rng.nextDouble() * math.max(1.2, w * 0.06);
-        paint.color = color.withValues(alpha: op * (0.14 + rng.nextDouble() * 0.24));
+        final color = isGrad && samples.length == 1
+            ? stroke.swatch.sampleAt(rng.nextDouble())
+            : stroke.swatch.sampleAt(stepT);
+        paint.color = color.withValues(alpha: op * (0.20 + rng.nextDouble() * 0.28));
         canvas.drawCircle(
           Offset(p.dx + math.cos(angle) * r, p.dy + math.sin(angle) * r),
           dotR,
@@ -819,16 +862,20 @@ class BrushRenderer {
     const bristles = 7;
     final path = _buildSmoothPath(pts);
     final base = stroke.swatch.representativeColor;
+    final gradShader = _buildStrokeGradientShader(stroke, w);
 
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = base.withValues(alpha: op * 0.75)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = w
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
+    final bodyPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    if (gradShader != null) {
+      bodyPaint.shader = gradShader;
+      bodyPaint.color = Colors.white.withValues(alpha: op * 0.75);
+    } else {
+      bodyPaint.color = base.withValues(alpha: op * 0.75);
+    }
+    canvas.drawPath(path, bodyPaint);
 
     final perpX = -math.sin(angleRad);
     final perpY = math.cos(angleRad);
@@ -838,17 +885,20 @@ class BrushRenderer {
       final shade = b.isEven
           ? Color.lerp(base, Colors.white, 0.22 * rng.nextDouble())!
           : Color.lerp(base, Colors.black, 0.22 * rng.nextDouble())!;
+      final bristlePaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1.5, w * 0.16)
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      if (gradShader != null) {
+        bristlePaint.shader = gradShader;
+        bristlePaint.color = Colors.white.withValues(alpha: op * 0.45);
+      } else {
+        bristlePaint.color = shade.withValues(alpha: op * 0.58);
+      }
       canvas.save();
       canvas.translate(shift.dx, shift.dy);
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = shade.withValues(alpha: op * 0.58)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = math.max(1.5, w * 0.16)
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
-      );
+      canvas.drawPath(path, bristlePaint);
       canvas.restore();
     }
   }
@@ -1002,16 +1052,21 @@ class BrushRenderer {
     _drawSmoothPathOrDot(canvas, pts, wash, w * 0.62);
 
     if (pts.length > 1) {
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = Color.lerp(base, Colors.black, 0.15)!.withValues(alpha: op * 0.18)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = w * 1.12
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round
-          ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 2.5),
-      );
+      final edgeGrad = _buildStrokeGradientShader(stroke, w);
+      final edgePaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = w * 1.12
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..maskFilter = const MaskFilter.blur(BlurStyle.outer, 2.5);
+      if (edgeGrad != null) {
+        edgePaint.shader = edgeGrad;
+        edgePaint.color = Colors.white.withValues(alpha: op * 0.22);
+      } else {
+        edgePaint.color =
+            Color.lerp(base, Colors.black, 0.15)!.withValues(alpha: op * 0.18);
+      }
+      canvas.drawPath(path, edgePaint);
     }
   }
 
@@ -1658,18 +1713,20 @@ class BrushRenderer {
     final paint = Paint()..style = PaintingStyle.fill;
 
     if (coreOpacity > 0.05) {
-      _drawSmoothPathOrDot(
-        canvas,
-        pts,
-        Paint()
-          ..color = stroke.swatch.representativeColor
-              .withValues(alpha: op * coreOpacity)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = w * 0.72
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round,
-        w * 0.36,
-      );
+      final coreGrad = _buildStrokeGradientShader(stroke, w);
+      final corePaint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = w * 0.72
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round;
+      if (coreGrad != null) {
+        corePaint.shader = coreGrad;
+        corePaint.color = Colors.white.withValues(alpha: op * coreOpacity);
+      } else {
+        corePaint.color =
+            stroke.swatch.representativeColor.withValues(alpha: op * coreOpacity);
+      }
+      _drawSmoothPathOrDot(canvas, pts, corePaint, w * 0.36);
     }
 
     for (int s = 0; s < samples.length; s++) {
@@ -1766,8 +1823,8 @@ class BrushRenderer {
   }) {
     final rng = math.Random(stroke.seed);
     final base = stroke.swatch.representativeColor;
+    final cloudGrad = _buildStrokeGradientShader(stroke, w);
     final cloudPaint = Paint()
-      ..color = base.withValues(alpha: op * cloudOpacity)
       ..style = PaintingStyle.stroke
       ..strokeWidth = w * 0.95
       ..strokeCap = StrokeCap.round
@@ -1776,6 +1833,12 @@ class BrushRenderer {
         BlurStyle.normal,
         math.max(2.2, w * blurFactor),
       );
+    if (cloudGrad != null) {
+      cloudPaint.shader = cloudGrad;
+      cloudPaint.color = Colors.white.withValues(alpha: op * cloudOpacity);
+    } else {
+      cloudPaint.color = base.withValues(alpha: op * cloudOpacity);
+    }
     _drawSmoothPathOrDot(canvas, pts, cloudPaint, w * 0.48);
 
     final samples = _resample(pts, math.max(2.2, w * 0.2));
@@ -1817,17 +1880,19 @@ class BrushRenderer {
     final path = _buildSmoothPath(pts);
 
     // Rich creamy pigment body
-    _drawSmoothPathOrDot(
-      canvas,
-      pts,
-      Paint()
-        ..color = base.withValues(alpha: op * 0.84)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = w * 0.88
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-      w * 0.44,
-    );
+    final bodyGrad = _buildStrokeGradientShader(stroke, w);
+    final bodyPaint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.88
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    if (bodyGrad != null) {
+      bodyPaint.shader = bodyGrad;
+      bodyPaint.color = Colors.white.withValues(alpha: op * 0.84);
+    } else {
+      bodyPaint.color = base.withValues(alpha: op * 0.84);
+    }
+    _drawSmoothPathOrDot(canvas, pts, bodyPaint, w * 0.44);
 
     // Directional buttery oil-pastel ridges
     final perpX = -math.sin(angleRad);

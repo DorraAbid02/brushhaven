@@ -56,19 +56,30 @@ class SwatchPreviewTile extends StatelessWidget {
   Widget _buildFill() {
     switch (swatch.kind) {
       case SwatchKind.solid:
-        return ColoredBox(color: swatch.primaryColor);
+        return SizedBox.expand(
+          child: ColoredBox(color: swatch.primaryColor),
+        );
       case SwatchKind.gradient:
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: swatch.toGradient(),
+        final grad = swatch.toGradient();
+        return SizedBox.expand(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: grad,
+              color: grad == null ? swatch.primaryColor : null,
+            ),
           ),
         );
       case SwatchKind.texture:
-        return CustomPaint(
-          painter: _TextureThumbPainter(
-            kind: swatch.textureKind ?? TexturePatternKind.canvasWeave,
-            foreground: swatch.primaryColor,
-            background: swatch.secondaryColor,
+        return SizedBox.expand(
+          child: RepaintBoundary(
+            child: CustomPaint(
+              size: Size.infinite,
+              painter: _TextureThumbPainter(
+                kind: swatch.textureKind ?? TexturePatternKind.canvasWeave,
+                foreground: swatch.primaryColor,
+                background: swatch.secondaryColor,
+              ),
+            ),
           ),
         );
     }

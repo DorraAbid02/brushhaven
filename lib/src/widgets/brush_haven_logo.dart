@@ -37,6 +37,8 @@ class BrushHavenBadge extends StatelessWidget {
         child: Image.asset(
           'assets/icon/app_icon.png',
           fit: BoxFit.cover,
+          cacheWidth: (size * 3).round().clamp(120, 384),
+          gaplessPlayback: true,
         ),
       ),
     );

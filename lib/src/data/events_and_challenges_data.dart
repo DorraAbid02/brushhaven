@@ -7,11 +7,30 @@ class EventsAndChallengesData {
 
   static const List<DailyChallengeDef> dailyChallenges = [
     DailyChallengeDef(
+      id: 'dc_anime_hero',
+      title: 'Sakura Anime Study',
+      prompt:
+          'Shade crisp cel highlights on the hair and costume using Aura Violet, Sakura Pink, and Ki Azure.',
+      pageIndex: 0,
+      recommendedTool: BrushTool.softRound,
+      rewardBadge: 'Anime Luminist',
+      suggestedSwatches: [
+        AppSwatch.solid(name: 'Aura Violet', color: Color(0xFF7C3AED)),
+        AppSwatch.solid(name: 'Sakura Pink', color: Color(0xFFF472B6)),
+        AppSwatch.solid(name: 'Ki Azure', color: Color(0xFF0EA5E9)),
+        AppSwatch.solid(name: 'Warm Peach', color: Color(0xFFF3C6A5)),
+        AppSwatch.gradient(
+          name: 'Sunset Glow',
+          colors: [Color(0xFFFF5F6D), Color(0xFFFFC371), Color(0xFFFFE29F)],
+        ),
+      ],
+    ),
+    DailyChallengeDef(
       id: 'dc_golden_portrait',
       title: 'Golden Hour Portrait',
       prompt:
           'Blend warm caramel or porcelain skin tones with Sunset Glow hair highlights and soft rosy blush.',
-      pageIndex: 0,
+      pageIndex: 22,
       recommendedTool: BrushTool.softRound,
       rewardBadge: 'Portrait Luminary',
       suggestedSwatches: [
@@ -26,35 +45,13 @@ class EventsAndChallengesData {
       ],
     ),
     DailyChallengeDef(
-      id: 'dc_lagoon_breeze',
-      title: 'Lagoon Sunset Escape',
+      id: 'dc_gacha_pop',
+      title: 'Pastel Gacha Star',
       prompt:
-          'Tap-fill the ocean waves with Tropical Lagoon gradient and accent the umbrella with Summer Coral.',
-      pageIndex: 1,
-      recommendedTool: BrushTool.fillBucket,
-      rewardBadge: 'Sunseeker',
-      suggestedSwatches: [
-        AppSwatch.gradient(
-          name: 'Tropical Lagoon',
-          colors: [Color(0xFF00B4D8), Color(0xFF48CAE4), Color(0xFFADE8F4)],
-        ),
-        AppSwatch.solid(name: 'Warm Sand', color: Color(0xFFEDD5B1)),
-        AppSwatch.solid(name: 'Coral Reef', color: Color(0xFFFF6B6B)),
-        AppSwatch.solid(name: 'Palm Frond', color: Color(0xFF4F772D)),
-        AppSwatch.gradient(
-          name: 'Sunset Glow',
-          colors: [Color(0xFFFF5F6D), Color(0xFFFFC371), Color(0xFFFFE29F)],
-        ),
-      ],
-    ),
-    DailyChallengeDef(
-      id: 'dc_aurora_mandala',
-      title: 'Aurora Prism Mandala',
-      prompt:
-          'Alternate Peacock Prism gradients and Glitter or Neon Glow accents across the lotus petals.',
-      pageIndex: 2,
+          'Color cute chibi outfits with Candy Dream gradients, Bubblegum Pink, and Sparkling Glitter.',
+      pageIndex: 4,
       recommendedTool: BrushTool.glitter,
-      rewardBadge: 'Mandala Master',
+      rewardBadge: 'Gacha Stylist',
       suggestedSwatches: [
         AppSwatch.gradient(
           name: 'Aurora Night',
@@ -75,18 +72,18 @@ class EventsAndChallengesData {
       ],
     ),
     DailyChallengeDef(
-      id: 'dc_harvest_cabin',
-      title: 'Cozy Harvest Evening',
+      id: 'dc_anime_twilight',
+      title: 'Neon Anime Duel',
       prompt:
-          'Color the cabin roof with Warm Umber, pumpkins with Pumpkin Spice, and add Wet Wash twilight sky.',
-      pageIndex: 3,
+          'Layer dramatic anime lighting with Ember Orange, Shadow Ink, and Wet Wash twilight aura.',
+      pageIndex: 1,
       recommendedTool: BrushTool.wetWash,
-      rewardBadge: 'Cozy Crafter',
+      rewardBadge: 'Ink Master',
       suggestedSwatches: [
         AppSwatch.solid(name: 'Pumpkin Spice', color: Color(0xFFD95D39)),
         AppSwatch.solid(name: 'Maple Crimson', color: Color(0xFF9E2A2B)),
         AppSwatch.solid(name: 'Ochre Gold', color: Color(0xFFE09F3E)),
-        AppSwatch.solid(name: 'Umber', color: Color(0xFF7F5539)),
+        AppSwatch.solid(name: 'Shadow Ink', color: Color(0xFF1E1B4B)),
         AppSwatch.gradient(
           name: 'Twilight Mist',
           colors: [Color(0xFF2B2D42), Color(0xFF7B2CBF), Color(0xFFFF9EBB)],
@@ -94,13 +91,13 @@ class EventsAndChallengesData {
       ],
     ),
     DailyChallengeDef(
-      id: 'dc_spring_butterfly',
-      title: 'Stained-Glass Butterfly',
+      id: 'dc_gacha_pastel',
+      title: 'Candy Chibi Dream',
       prompt:
-          'Fill the wing cells with Berry Sorbet & Candy Dream gradients, then add Polka Dots to the blossoms.',
-      pageIndex: 4,
+          'Fill accessories with Candy Dream & Tropical Lagoon gradients and add crisp ink polka-dot accents.',
+      pageIndex: 5,
       recommendedTool: BrushTool.fillBucket,
-      rewardBadge: 'Garden Dreamer',
+      rewardBadge: 'Pastel Dreamer',
       suggestedSwatches: [
         AppSwatch.gradient(
           name: 'Candy Dream',
@@ -119,31 +116,32 @@ class EventsAndChallengesData {
     ),
   ];
 
-  static DailyChallengeDef get todaysChallenge {
-    final now = DateTime.now();
-    final dayOfYear = now.difference(DateTime(now.year, 1, 1)).inDays;
+  static DailyChallengeDef get todaysChallenge => challengeForDate(DateTime.now());
+
+  static DailyChallengeDef challengeForDate(DateTime date) {
+    final dayOfYear = date.difference(DateTime(date.year, 1, 1)).inDays;
     return dailyChallenges[dayOfYear % dailyChallenges.length];
   }
 
   static const List<ColoringEventDef> events = [
     ColoringEventDef(
-      id: 'ev_winter_frost',
-      title: 'Winter Frost & Cozy Cabin',
+      id: 'ev_anime_festival',
+      title: 'Anime Cel-Shading Showcase',
       subtitle: 'Seasonal Spotlight • Ends in 5 days',
       description:
-          'Transform the Autumn Cabin into a snowy winter retreat using Frost Blue, Glacier Ice, and cozy glowing windows.',
-      pageIndex: 3,
+          'Bring anime characters to life with layered highlights, soft airbrush gradients, and bold ink contrast.',
+      pageIndex: 0,
       daysRemaining: 5,
-      accentColor: Color(0xFF0284C7),
-      badgeLabel: 'Winter Artisan',
+      accentColor: Color(0xFF7C3AED),
+      badgeLabel: 'Anime Artisan',
       participantsLabel: '2.4k artists coloring',
       featuredSwatch: AppSwatch.gradient(
         name: 'Aurora Night',
         colors: [Color(0xFF1A1F4B), Color(0xFF2EC4B6), Color(0xFF80ED99)],
       ),
       milestones: [
-        'Join the Winter Frost event',
-        'Color the Cabin page with Winter or Twilight palettes',
+        'Join the Anime Showcase event',
+        'Color an Anime page with gradient or aura lighting',
         'Save your finished piece to your Gallery',
       ],
     ),
@@ -153,7 +151,7 @@ class EventsAndChallengesData {
       subtitle: 'Featured Challenge • Ends in 9 days',
       description:
           'Experiment with Skin Colors, Hair, Lips, and Makeup palettes—layer soft blush and highlighter with Airbrush!',
-      pageIndex: 0,
+      pageIndex: 22,
       daysRemaining: 9,
       accentColor: Color(0xFFD9386A),
       badgeLabel: 'Glam Designer',
@@ -169,45 +167,24 @@ class EventsAndChallengesData {
       ],
     ),
     ColoringEventDef(
-      id: 'ev_mandala_prism',
-      title: 'Botanical Mandala Prism',
-      subtitle: 'Texture & Gradient Jam • Ends in 12 days',
+      id: 'ev_gacha_jam',
+      title: 'Gacha Pastel Pop Jam',
+      subtitle: 'Pastel & Texture Jam • Ends in 12 days',
       description:
-          'Create a hypnotic mandala combining multi-stop Atmospheric gradients with Terrazzo and Canvas Weave textures.',
-      pageIndex: 2,
+          'Create a bright Gacha character look combining Candy Dream gradients and pastel ink details.',
+      pageIndex: 4,
       daysRemaining: 12,
-      accentColor: Color(0xFF7C3AED),
-      badgeLabel: 'Prism Weaver',
+      accentColor: Color(0xFFEC4899),
+      badgeLabel: 'Pastel Weaver',
       participantsLabel: '1.8k artists coloring',
       featuredSwatch: AppSwatch.gradient(
         name: 'Berry Sorbet',
         colors: [Color(0xFFFF006E), Color(0xFF8338EC), Color(0xFF3A86FF)],
       ),
       milestones: [
-        'Join the Mandala Prism jam',
-        'Fill rings with both Gradient and Texture swatches',
-        'Add Neon Glow or Glitter finishing touches',
-      ],
-    ),
-    ColoringEventDef(
-      id: 'ev_tropical_escape',
-      title: 'Summer Reef & Butterfly',
-      subtitle: 'Weekend Festival • Ends in 3 days',
-      description:
-          'Celebrate vibrant Summer & Spring hues with the Tropical Beach or Butterfly & Flowers pages.',
-      pageIndex: 1,
-      daysRemaining: 3,
-      accentColor: Color(0xFF0D9488),
-      badgeLabel: 'Island Painter',
-      participantsLabel: '1.5k artists coloring',
-      featuredSwatch: AppSwatch.gradient(
-        name: 'Tropical Lagoon',
-        colors: [Color(0xFF00B4D8), Color(0xFF48CAE4), Color(0xFFADE8F4)],
-      ),
-      milestones: [
-        'Join the Island Festival',
-        'Paint sky & ocean with Wet Wash or Lagoon Gradient',
-        'Save your sunny artwork to the Gallery',
+        'Join the Gacha Pastel jam',
+        'Fill outfits with Gradient or Texture swatches',
+        'Save your Gacha character to My Works',
       ],
     ),
   ];

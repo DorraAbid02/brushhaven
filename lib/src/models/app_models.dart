@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../l10n/app_strings.dart';
 import '../theme/art_desk_theme.dart';
 import 'coloring_models.dart';
 
@@ -23,6 +24,7 @@ class UserAccount {
     required this.avatarIconIndex,
     required this.isGuest,
     required this.joinedAtIso,
+    this.hasLifetimePro = false,
   });
 
   final String id;
@@ -34,6 +36,7 @@ class UserAccount {
   final int avatarIconIndex;
   final bool isGuest;
   final String joinedAtIso;
+  final bool hasLifetimePro;
 
   static const List<Color> avatarColors = [
     Color(0xFF2563EB),
@@ -65,6 +68,7 @@ class UserAccount {
     int? avatarColorValue,
     int? avatarIconIndex,
     bool? isGuest,
+    bool? hasLifetimePro,
   }) {
     return UserAccount(
       id: id,
@@ -76,6 +80,7 @@ class UserAccount {
       avatarIconIndex: avatarIconIndex ?? this.avatarIconIndex,
       isGuest: isGuest ?? this.isGuest,
       joinedAtIso: joinedAtIso,
+      hasLifetimePro: hasLifetimePro ?? this.hasLifetimePro,
     );
   }
 
@@ -89,6 +94,7 @@ class UserAccount {
         'avatarIconIndex': avatarIconIndex,
         'isGuest': isGuest,
         'joinedAtIso': joinedAtIso,
+        'hasLifetimePro': hasLifetimePro,
       };
 
   factory UserAccount.fromJson(Map<String, dynamic> json) => UserAccount(
@@ -102,6 +108,7 @@ class UserAccount {
         avatarIconIndex: json['avatarIconIndex'] as int? ?? 0,
         isGuest: json['isGuest'] as bool? ?? false,
         joinedAtIso: json['joinedAtIso'] as String? ?? DateTime.now().toIso8601String(),
+        hasLifetimePro: json['hasLifetimePro'] as bool? ?? false,
       );
 }
 
@@ -118,9 +125,12 @@ class AppSettings {
     this.slidersOnRight = false,
     this.favoriteTools = defaultFavoriteTools,
     this.accentColorIndex = 0,
-    this.surfaceTheme = SurfaceTheme.atelierLight,
+    this.surfaceTheme = SurfaceTheme.obsidianPro,
     this.workspaceMode = WorkspaceMode.studio,
     this.isProUnlocked = false,
+    this.autoRenewSubscription = true,
+    this.subscriptionExpiresAtIso,
+    this.language = AppLanguage.english,
   });
 
   static const List<String> defaultFavoriteTools = [
@@ -146,6 +156,9 @@ class AppSettings {
   final SurfaceTheme surfaceTheme;
   final WorkspaceMode workspaceMode;
   final bool isProUnlocked;
+  final bool autoRenewSubscription;
+  final String? subscriptionExpiresAtIso;
+  final AppLanguage language;
 
   static const List<(String, Color)> accentOptions = [
     ('Studio Blue', Color(0xFF2563EB)),
@@ -182,6 +195,10 @@ class AppSettings {
     bool? isDarkMode,
     WorkspaceMode? workspaceMode,
     bool? isProUnlocked,
+    bool? autoRenewSubscription,
+    String? subscriptionExpiresAtIso,
+    bool clearSubscriptionExpiry = false,
+    AppLanguage? language,
   }) {
     final resolvedSurface = surfaceTheme ??
         (isDarkMode != null
@@ -202,6 +219,12 @@ class AppSettings {
       surfaceTheme: resolvedSurface,
       workspaceMode: workspaceMode ?? this.workspaceMode,
       isProUnlocked: isProUnlocked ?? this.isProUnlocked,
+      autoRenewSubscription:
+          autoRenewSubscription ?? this.autoRenewSubscription,
+      subscriptionExpiresAtIso: clearSubscriptionExpiry
+          ? null
+          : (subscriptionExpiresAtIso ?? this.subscriptionExpiresAtIso),
+      language: language ?? this.language,
     );
   }
 
@@ -221,6 +244,9 @@ class AppSettings {
         'isDarkMode': surfaceTheme.isDark,
         'workspaceMode': workspaceMode.index,
         'isProUnlocked': isProUnlocked,
+        'autoRenewSubscription': autoRenewSubscription,
+        'subscriptionExpiresAtIso': subscriptionExpiresAtIso,
+        'languageCode': language.code,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -229,11 +255,13 @@ class AppSettings {
     final texIdx = (json['paperTexture'] as int? ?? 1)
         .clamp(0, PaperTextureKind.values.length - 1);
     final savedSurfaceIdx = json['surfaceTheme'] as int?;
-    final legacyDark = json['isDarkMode'] as bool? ?? false;
+    final legacyDark = json['isDarkMode'] as bool?;
     final surfaceTheme = savedSurfaceIdx != null
         ? SurfaceTheme.values[
             savedSurfaceIdx.clamp(0, SurfaceTheme.values.length - 1)]
-        : (legacyDark ? SurfaceTheme.obsidianPro : SurfaceTheme.atelierLight);
+        : (legacyDark == false
+            ? SurfaceTheme.atelierLight
+            : SurfaceTheme.obsidianPro);
     final modeIdx = (json['workspaceMode'] as int? ?? WorkspaceMode.studio.index)
         .clamp(0, WorkspaceMode.values.length - 1);
     final rawFavs = json['favoriteTools'] as List<dynamic>?;
@@ -255,6 +283,9 @@ class AppSettings {
       surfaceTheme: surfaceTheme,
       workspaceMode: WorkspaceMode.values[modeIdx],
       isProUnlocked: json['isProUnlocked'] as bool? ?? false,
+      autoRenewSubscription: json['autoRenewSubscription'] as bool? ?? true,
+      subscriptionExpiresAtIso: json['subscriptionExpiresAtIso'] as String?,
+      language: AppLanguage.fromCode(json['languageCode'] as String?),
     );
   }
 }

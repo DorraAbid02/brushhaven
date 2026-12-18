@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
+import '../l10n/app_strings.dart';
 import '../theme/app_theme.dart';
 import '../theme/seasonal_atmosphere.dart';
 
@@ -10,28 +11,32 @@ class SeasonalMascotHeroCard extends StatelessWidget {
     required this.atmosphere,
     required this.colors,
     required this.onStartFeatured,
+    this.isProUnlocked = false,
+    this.onUnlockPro,
   });
 
   final SeasonalAtmosphereProvider atmosphere;
   final AppThemeColors colors;
   final VoidCallback onStartFeatured;
+  final bool isProUnlocked;
+  final VoidCallback? onUnlockPro;
 
   @override
   Widget build(BuildContext context) {
     final season = atmosphere.season;
     final bannerBg = switch (season) {
       AppSeason.winter => colors.isDark
-          ? const [Color(0xFF172554), Color(0xFF1E3A5F)]
-          : const [Color(0xFFE0F2FE), Color(0xFFF0F9FF)],
+          ? const [Color(0xFF0F172A), Color(0xFF1E293B), Color(0xFF172554)]
+          : const [Color(0xFFE0F2FE), Color(0xFFF5F3FF), Color(0xFFECFEFF)],
       AppSeason.spring => colors.isDark
-          ? const [Color(0xFF500724), Color(0xFF064E3B)]
-          : const [Color(0xFFFDF2F8), Color(0xFFECFDF5)],
+          ? const [Color(0xFF500724), Color(0xFF1F2937), Color(0xFF064E3B)]
+          : const [Color(0xFFFDF2F8), Color(0xFFFFFBEB), Color(0xFFECFDF5)],
       AppSeason.summer => colors.isDark
-          ? const [Color(0xFF451A03), Color(0xFF083344)]
-          : const [Color(0xFFFEF3C7), Color(0xFFE0F7FA)],
+          ? const [Color(0xFF451A03), Color(0xFF1E293B), Color(0xFF083344)]
+          : const [Color(0xFFFEF3C7), Color(0xFFFFF7ED), Color(0xFFE0F7FA)],
       AppSeason.fall => colors.isDark
-          ? const [Color(0xFF431407), Color(0xFF292524)]
-          : const [Color(0xFFFFEDD5), Color(0xFFFEF3C7)],
+          ? const [Color(0xFF431407), Color(0xFF292524), Color(0xFF1C1917)]
+          : const [Color(0xFFFFEDD5), Color(0xFFFEF3C7), Color(0xFFFAF5FF)],
     };
 
     return Container(
@@ -42,142 +47,342 @@ class SeasonalMascotHeroCard extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: bannerBg,
         ),
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(28),
         border: Border.all(
-          color: season.primaryAccent.withValues(alpha: colors.isDark ? 0.35 : 0.25),
+          color: season.primaryAccent
+              .withValues(alpha: colors.isDark ? 0.34 : 0.22),
+          width: 1.2,
         ),
         boxShadow: [
           BoxShadow(
             color: colors.shadow,
-            blurRadius: 18,
-            offset: const Offset(0, 6),
+            blurRadius: 22,
+            offset: const Offset(0, 10),
           ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(23),
+        borderRadius: BorderRadius.circular(27),
         child: Stack(
           children: [
-            // Subtle decorative backdrop + snowdrift cap in Winter
             Positioned.fill(
               child: CustomPaint(
                 painter: _HeroBackdropPainter(
                   season: season,
+                  accent: season.primaryAccent,
                   isDark: colors.isDark,
                 ),
               ),
             ),
-
             Padding(
-              padding: EdgeInsets.fromLTRB(
-                18,
-                season == AppSeason.winter ? 24 : 18,
-                14,
-                18,
-              ),
-              child: Row(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    flex: 6,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.surface.withValues(alpha: 0.88),
-                            borderRadius: BorderRadius.circular(99),
-                            border: Border.all(
-                              color: season.primaryAccent.withValues(alpha: 0.3),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                season.icon,
-                                size: 13,
-                                color: season.primaryAccent,
+                  // Editorial Hero Header + Snowman / Mascot Illustration
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 3,
                               ),
-                              const SizedBox(width: 5),
-                              Flexible(
-                                child: Text(
-                                  atmosphere.editionBadgeText,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: colors.textPrimary,
-                                    letterSpacing: 0.2,
+                              decoration: BoxDecoration(
+                                color: season.primaryAccent.withValues(
+                                  alpha: colors.isDark ? 0.24 : 0.13,
+                                ),
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.auto_awesome_rounded,
+                                    size: 11.5,
+                                    color: season.primaryAccent,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Flexible(
+                                    child: Text(
+                                      season == AppSeason.winter
+                                          ? AppStrings.current.heroWhatsNewTitle
+                                          : season.editionLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w800,
+                                        color: season.primaryAccent,
+                                        letterSpacing: 0.1,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              season.featuredTitle,
+                              style: TextStyle(
+                                fontSize: 19,
+                                fontWeight: FontWeight.w900,
+                                color: colors.textPrimary,
+                                height: 1.1,
+                                letterSpacing: -0.5,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              season == AppSeason.winter
+                                  ? 'Holiday story packs, printable cards & chat stickers for calm, joyful art.'
+                                  : season.featuredSubtitle,
+                              style: TextStyle(
+                                fontSize: 11.4,
+                                color: colors.textSecondary,
+                                height: 1.28,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        width: 96,
+                        height: 100,
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          alignment: Alignment.center,
+                          children: [
+                            Container(
+                              width: 92,
+                              height: 92,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: RadialGradient(
+                                  colors: [
+                                    season.primaryAccent.withValues(
+                                      alpha: colors.isDark ? 0.34 : 0.24,
+                                    ),
+                                    Colors.white.withValues(
+                                      alpha: colors.isDark ? 0.08 : 0.72,
+                                    ),
+                                    season.primaryAccent.withValues(alpha: 0.0),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            if (season == AppSeason.winter) ...[
+                              Image.asset(
+                                'assets/stickers/christmas_colored/snowman.png',
+                                fit: BoxFit.contain,
+                                cacheWidth: 360,
+                                filterQuality: FilterQuality.medium,
+                              ),
+                              Positioned(
+                                right: -2,
+                                bottom: 2,
+                                child: Transform.rotate(
+                                  angle: 0.16,
+                                  child: Image.asset(
+                                    'assets/stickers/christmas_colored/jingle_bell.png',
+                                    width: 28,
+                                    height: 28,
+                                    cacheWidth: 100,
                                   ),
                                 ),
                               ),
-                            ],
-                          ),
+                            ] else
+                              CustomPaint(
+                                size: const Size(92, 92),
+                                painter: _SeasonalMascotPainter(season: season),
+                              ),
+                          ],
                         ),
-                        const SizedBox(height: 10),
-                        Text(
-                          season.featuredTitle,
-                          style: TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
-                            color: colors.textPrimary,
-                            height: 1.15,
-                            letterSpacing: -0.3,
-                          ),
+                      ),
+                    ],
+                  ),
+
+                  if (season == AppSeason.winter) ...[
+                    const SizedBox(height: 9),
+                    Container(
+                      height: 1,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            season.primaryAccent.withValues(alpha: 0.28),
+                            season.primaryAccent.withValues(alpha: 0.04),
+                          ],
                         ),
-                        const SizedBox(height: 5),
-                        Text(
-                          season.featuredSubtitle,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: colors.textSecondary,
-                            height: 1.35,
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        FilledButton.icon(
-                          key: const ValueKey('btn_color_seasonal_special'),
-                          onPressed: onStartFeatured,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: season.primaryAccent,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 11,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    _HeroBulletRow(
+                      icon: Icons.auto_stories_rounded,
+                      color: const Color(0xFFD62839),
+                      lead: AppStrings.current.heroChristmasStoryLead,
+                      body: AppStrings.current.heroChristmasStoryBody,
+                      textColor: colors.textPrimary,
+                      mutedColor: colors.textSecondary,
+                      isDark: colors.isDark,
+                    ),
+                    const SizedBox(height: 5),
+                    _HeroBulletRow(
+                      icon: Icons.card_giftcard_rounded,
+                      color: const Color(0xFF059669),
+                      lead: AppStrings.current.heroChristmasCardsLead,
+                      body: AppStrings.current.heroChristmasCardsBody,
+                      textColor: colors.textPrimary,
+                      mutedColor: colors.textSecondary,
+                      isDark: colors.isDark,
+                    ),
+                    const SizedBox(height: 5),
+                    _HeroBulletRow(
+                      icon: Icons.sticky_note_2_rounded,
+                      color: season.primaryAccent,
+                      lead: AppStrings.current.heroChristmasStickersLead,
+                      body: AppStrings.current.heroChristmasStickersBody,
+                      textColor: colors.textPrimary,
+                      mutedColor: colors.textSecondary,
+                      isDark: colors.isDark,
+                    ),
+                    const SizedBox(height: 5),
+                    _HeroBulletRow(
+                      icon: Icons.workspace_premium_rounded,
+                      color: const Color(0xFFD97706),
+                      lead: AppStrings.current.heroUnlockWayLead,
+                      body: AppStrings.current.heroUnlockWayBody,
+                      textColor: colors.textPrimary,
+                      mutedColor: colors.textSecondary,
+                      isDark: colors.isDark,
+                    ),
+                  ],
+
+                  const SizedBox(height: 11),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Material(
+                          color: season.primaryAccent,
+                          elevation: 2,
+                          shadowColor:
+                              season.primaryAccent.withValues(alpha: 0.40),
+                          borderRadius: BorderRadius.circular(14),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            key: const ValueKey('btn_try_separate_tools'),
+                            onTap: onStartFeatured,
+                            child: SizedBox(
+                              height: 44,
+                              child: Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 10),
+                                child: Center(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(
+                                          Icons.shopping_bag_rounded,
+                                          size: 16,
+                                          color: Colors.white,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          AppStrings
+                                              .current.heroBtnPurchaseTools,
+                                          maxLines: 1,
+                                          softWrap: false,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
                           ),
-                          icon: const Icon(Icons.brush_rounded, size: 17),
-                          label: Text(
-                            season.ctaLabel,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      if (isProUnlocked || onUnlockPro != null) ...[
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Material(
+                            color: isProUnlocked
+                                ? const Color(0xFF059669)
+                                : (colors.isDark
+                                    ? Colors.white
+                                    : const Color(0xFF0F172A)),
+                            borderRadius: BorderRadius.circular(14),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              key: const ValueKey('btn_hero_get_pro'),
+                              onTap: isProUnlocked ? null : onUnlockPro,
+                              child: SizedBox(
+                                height: 44,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
+                                  child: Center(
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            isProUnlocked
+                                                ? Icons.verified_rounded
+                                                : Icons
+                                                    .workspace_premium_rounded,
+                                            size: 16,
+                                            color: isProUnlocked
+                                                ? Colors.white
+                                                : (colors.isDark
+                                                    ? const Color(0xFF0F172A)
+                                                    : const Color(0xFFFBBF24)),
+                                          ),
+                                          const SizedBox(width: 5),
+                                          Text(
+                                            isProUnlocked
+                                                ? AppStrings
+                                                    .current.heroBtnProActive
+                                                : AppStrings
+                                                    .current.heroBtnGetPro,
+                                            maxLines: 1,
+                                            softWrap: false,
+                                            style: TextStyle(
+                                              color: isProUnlocked
+                                                  ? Colors.white
+                                                  : (colors.isDark
+                                                      ? const Color(0xFF0F172A)
+                                                      : Colors.white),
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
                       ],
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    flex: 4,
-                    child: SizedBox(
-                      height: 148,
-                      child: CustomPaint(
-                        painter: _SeasonalMascotPainter(season: season),
-                      ),
-                    ),
+                    ],
                   ),
                 ],
               ),
@@ -189,40 +394,131 @@ class SeasonalMascotHeroCard extends StatelessWidget {
   }
 }
 
+class _HeroBulletRow extends StatelessWidget {
+  const _HeroBulletRow({
+    required this.icon,
+    required this.color,
+    required this.lead,
+    required this.body,
+    required this.textColor,
+    required this.mutedColor,
+    required this.isDark,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String lead;
+  final String body;
+  final Color textColor;
+  final Color mutedColor;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 22,
+          height: 22,
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: isDark ? 0.24 : 0.14),
+            borderRadius: BorderRadius.circular(7),
+          ),
+          alignment: Alignment.center,
+          child: Icon(icon, size: 13.5, color: color),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 1.5),
+            child: RichText(
+              text: TextSpan(
+                style: TextStyle(
+                  fontSize: 10.8,
+                  height: 1.28,
+                  color: mutedColor,
+                ),
+                children: [
+                  TextSpan(
+                    text: lead,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: textColor,
+                    ),
+                  ),
+                  TextSpan(text: body),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _HeroBackdropPainter extends CustomPainter {
-  const _HeroBackdropPainter({required this.season, required this.isDark});
+  const _HeroBackdropPainter({
+    required this.season,
+    required this.accent,
+    required this.isDark,
+  });
 
   final AppSeason season;
+  final Color accent;
   final bool isDark;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (season == AppSeason.winter) {
-      // Scalloped soft snowdrift cap along top edge of hero card
-      final snowColor = isDark
-          ? Colors.white.withValues(alpha: 0.14)
-          : Colors.white.withValues(alpha: 0.92);
-      final drift = Path()
-        ..moveTo(0, 0)
-        ..lineTo(size.width, 0)
-        ..lineTo(size.width, 16);
+    // Flowing artistic gouache brush ribbon across the upper right
+    final brushPaint = Paint()
+      ..color = accent.withValues(alpha: isDark ? 0.13 : 0.08)
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 34;
 
-      const scallops = 9;
-      final step = size.width / scallops;
-      for (var i = scallops - 1; i >= 0; i--) {
-        final endX = i * step;
-        final ctrlX = endX + step * 0.5;
-        final ctrlY = i.isEven ? 24.0 : 10.0;
-        drift.quadraticBezierTo(ctrlX, ctrlY, endX, 14);
-      }
-      drift.close();
-      canvas.drawPath(drift, Paint()..color = snowColor);
+    final ribbon = Path()
+      ..moveTo(size.width * 0.42, -14)
+      ..cubicTo(
+        size.width * 0.65,
+        size.height * 0.24,
+        size.width * 0.88,
+        size.height * 0.08,
+        size.width + 24,
+        size.height * 0.44,
+      );
+    canvas.drawPath(ribbon, brushPaint);
+
+    // Secondary soft pigment wash orb bottom-left
+    canvas.drawCircle(
+      Offset(-14, size.height * 0.72),
+      84,
+      Paint()
+        ..color = (season == AppSeason.winter
+                ? const Color(0xFFEC4899)
+                : accent)
+            .withValues(alpha: isDark ? 0.08 : 0.05),
+    );
+
+    // Delicate studio confetti / frost sparkles
+    final dotPaint = Paint()
+      ..color = Colors.white.withValues(alpha: isDark ? 0.16 : 0.65);
+    for (final pt in [
+      Offset(size.width * 0.16, size.height * 0.22),
+      Offset(size.width * 0.56, size.height * 0.16),
+      Offset(size.width * 0.88, size.height * 0.12),
+      Offset(size.width * 0.92, size.height * 0.58),
+    ]) {
+      canvas.drawCircle(pt, 3.2, dotPaint);
     }
   }
 
   @override
   bool shouldRepaint(covariant _HeroBackdropPainter oldDelegate) =>
-      oldDelegate.season != season || oldDelegate.isDark != isDark;
+      oldDelegate.season != season ||
+      oldDelegate.accent != accent ||
+      oldDelegate.isDark != isDark;
 }
 
 class _SeasonalMascotPainter extends CustomPainter {

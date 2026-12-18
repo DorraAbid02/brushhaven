@@ -1,5 +1,7 @@
 import 'dart:io';
-import 'dart:typed_data';
+import 'package:flutter/services.dart';
+
+const MethodChannel _storageChannel = MethodChannel('com.coloring.app/storage');
 
 Future<String?> readWebStorageString(String key) async => null;
 
@@ -32,4 +34,44 @@ Future<void> deleteGalleryImageFile(String path) async {
     final f = File(path);
     if (await f.exists()) await f.delete();
   } catch (_) {}
+}
+
+Future<Uint8List?> readSavedArtworkFileBytes(String path) async {
+  if (path.isEmpty) return null;
+  try {
+    final f = File(path);
+    if (await f.exists()) return await f.readAsBytes();
+  } catch (_) {}
+  return null;
+}
+
+Future<bool> saveImageToPhoneGallery({
+  required Uint8List pngBytes,
+  required String fileName,
+}) async {
+  try {
+    final ok = await _storageChannel.invokeMethod<bool>(
+      'saveToPhoneGallery',
+      {'bytes': pngBytes, 'fileName': fileName},
+    );
+    return ok ?? false;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<bool> shareArtworkImage({
+  required Uint8List pngBytes,
+  required String fileName,
+  required String title,
+}) async {
+  try {
+    final ok = await _storageChannel.invokeMethod<bool>(
+      'shareArtwork',
+      {'bytes': pngBytes, 'fileName': fileName, 'title': title},
+    );
+    return ok ?? false;
+  } catch (_) {
+    return false;
+  }
 }

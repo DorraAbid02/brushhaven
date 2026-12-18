@@ -121,7 +121,7 @@ class AppThemeColors {
 class AppThemeController extends ChangeNotifier {
   AppThemeController({
     required this.atmosphere,
-    SurfaceTheme initialSurface = SurfaceTheme.atelierLight,
+    SurfaceTheme initialSurface = SurfaceTheme.obsidianPro,
   }) : _surfaceTheme = initialSurface;
 
   final SeasonalAtmosphereProvider atmosphere;
@@ -164,6 +164,13 @@ class AppThemeController extends ChangeNotifier {
       cardColor: c.surface,
       dividerColor: c.border,
       dialogTheme: DialogThemeData(backgroundColor: c.surface),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.iOS: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
+        },
+      ),
       textTheme: const TextTheme(
         titleLarge: TextStyle(fontWeight: FontWeight.w800, letterSpacing: -0.3),
         titleMedium: TextStyle(fontWeight: FontWeight.w700, letterSpacing: -0.1),

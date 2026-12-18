@@ -997,6 +997,26 @@ class PalettesData {
           title: '${activeSeason.label} Edition Palette',
           swatches: seasonalKitFor(activeSeason).swatches,
         ),
+      ColoringPageCategory.anime => const SwatchPalette(
+          title: 'Anime Cel & Aura Palette',
+          swatches: [
+            AppSwatch.solid(name: 'Aura Violet', color: Color(0xFF7C3AED)),
+            AppSwatch.solid(name: 'Sakura Pink', color: Color(0xFFF472B6)),
+            AppSwatch.solid(name: 'Ki Azure', color: Color(0xFF0EA5E9)),
+            AppSwatch.solid(name: 'Ember Orange', color: Color(0xFFF97316)),
+            AppSwatch.solid(name: 'Shadow Ink', color: Color(0xFF1E1B4B)),
+          ],
+        ),
+      ColoringPageCategory.gachaLife => const SwatchPalette(
+          title: 'Gacha Chibi Pastel Palette',
+          swatches: [
+            AppSwatch.solid(name: 'Bubblegum Pink', color: Color(0xFFFF70A6)),
+            AppSwatch.solid(name: 'Mint Soda', color: Color(0xFF5EEAD4)),
+            AppSwatch.solid(name: 'Lavender Star', color: Color(0xFFA78BFA)),
+            AppSwatch.solid(name: 'Lemon Cream', color: Color(0xFFFDE047)),
+            AppSwatch.solid(name: 'PorcelainPeach', color: Color(0xFFFAD2B8)),
+          ],
+        ),
       ColoringPageCategory.portraits => const SwatchPalette(
           title: 'Portrait Atelier Palette',
           swatches: [
@@ -1007,75 +1027,17 @@ class PalettesData {
             AppSwatch.solid(name: 'Berry Lip', color: Color(0xFF9E2A52)),
           ],
         ),
-      ColoringPageCategory.characters => const SwatchPalette(
-          title: 'Character Studio Palette',
-          swatches: [
-            AppSwatch.solid(name: 'Fair Ivory', color: Color(0xFFFDE2D6)),
-            AppSwatch.solid(name: 'Potion Violet', color: Color(0xFF7B2CBF)),
-            AppSwatch.solid(name: 'Hero Red', color: Color(0xFFFF4D6D)),
-            AppSwatch.solid(name: 'Antique Brass', color: Color(0xFFD4AF37)),
-            AppSwatch.solid(name: 'Midnight Cloak', color: Color(0xFF1E1B4B)),
-          ],
-        ),
-      ColoringPageCategory.cartoon => const SwatchPalette(
-          title: 'Cartoony Pop Palette',
-          swatches: [
-            AppSwatch.solid(name: 'Zap Yellow', color: Color(0xFFFFE600)),
-            AppSwatch.solid(name: 'Bubblegum', color: Color(0xFFFF6EB4)),
-            AppSwatch.solid(name: 'Sky Bubble', color: Color(0xFF38BDF8)),
-            AppSwatch.solid(name: 'Dino Mint', color: Color(0xFF4ADE80)),
-            AppSwatch.solid(name: 'Berry Pop', color: Color(0xFFE63946)),
-          ],
-        ),
-      ColoringPageCategory.landscapes => const SwatchPalette(
-          title: 'Scenic Landscape Palette',
-          swatches: [
-            AppSwatch.solid(name: 'Glacier Sky', color: Color(0xFF7DD3FC)),
-            AppSwatch.solid(name: 'Sunlit Gold', color: Color(0xFFF59E0B)),
-            AppSwatch.solid(name: 'Terracotta', color: Color(0xFFD97736)),
-            AppSwatch.solid(name: 'Spruce Pine', color: Color(0xFF2D6A4F)),
-            AppSwatch.solid(name: 'Slate Ridge', color: Color(0xFF475569)),
-          ],
-        ),
-      ColoringPageCategory.mandalas ||
-      ColoringPageCategory.celtic =>
-        const SwatchPalette(
-          title: 'Mandala Jewel Harmonies',
-          swatches: [
-            AppSwatch.solid(name: 'Midnight Indigo', color: Color(0xFF1D3557)),
-            AppSwatch.solid(name: 'Royal Violet', color: Color(0xFF6A4C93)),
-            AppSwatch.solid(name: 'Lagoon Cyan', color: Color(0xFF00B4D8)),
-            AppSwatch.solid(name: 'Emerald Sage', color: Color(0xFF2EC4B6)),
-            AppSwatch.solid(name: 'Amber Gold', color: Color(0xFFF6AE2D)),
-          ],
-        ),
-      ColoringPageCategory.ocean ||
-      ColoringPageCategory.nature =>
-        const SwatchPalette(
-          title: 'Coastal & Sky Palette',
+      ColoringPageCategory.ocean => const SwatchPalette(
+          title: 'Coastal & Reef Palette',
           swatches: [
             AppSwatch.solid(name: 'Cloud Mist', color: Color(0xFFE0F7FA)),
             AppSwatch.solid(name: 'Turquoise Bay', color: Color(0xFF00B4D8)),
             AppSwatch.solid(name: 'Ocean Cobalt', color: Color(0xFF1D4ED8)),
             AppSwatch.solid(name: 'Warm Sand', color: Color(0xFFEDD5B1)),
-            AppSwatch.solid(name: 'Palm Leaf', color: Color(0xFF4F772D)),
+            AppSwatch.solid(name: 'Brass Kelp', color: Color(0xFFD4A039)),
           ],
         ),
-      ColoringPageCategory.flowers ||
-      ColoringPageCategory.kids =>
-        const SwatchPalette(
-          title: 'Botanical & Story Palette',
-          swatches: [
-            AppSwatch.solid(name: 'Petal Pink', color: Color(0xFFFFB3C6)),
-            AppSwatch.solid(name: 'Coral Pop', color: Color(0xFFFF595E)),
-            AppSwatch.solid(name: 'Sunburst', color: Color(0xFFFFCA3A)),
-            AppSwatch.solid(name: 'Meadow Mint', color: Color(0xFF74C69D)),
-            AppSwatch.solid(name: 'Soft Lavender', color: Color(0xFFB39CD0)),
-          ],
-        ),
-      ColoringPageCategory.cozyPlaces ||
-      ColoringPageCategory.animals =>
-        const SwatchPalette(
+      ColoringPageCategory.animals => const SwatchPalette(
           title: 'Woodland Hearth Palette',
           swatches: [
             AppSwatch.solid(name: 'Creamy Oat', color: Color(0xFFF5EBE0)),
@@ -1085,9 +1047,7 @@ class PalettesData {
             AppSwatch.solid(name: 'Warm Umber', color: Color(0xFF6F4E37)),
           ],
         ),
-      ColoringPageCategory.fantasy ||
-      ColoringPageCategory.space =>
-        const SwatchPalette(
+      ColoringPageCategory.fantasy => const SwatchPalette(
           title: 'Starlight Kingdom Palette',
           swatches: [
             AppSwatch.solid(name: 'Starlight Glow', color: Color(0xFFFFE66D)),
@@ -1097,14 +1057,24 @@ class PalettesData {
             AppSwatch.solid(name: 'Galactic Navy', color: Color(0xFF1A1F4B)),
           ],
         ),
-      ColoringPageCategory.food => const SwatchPalette(
-          title: 'Patisserie Pastel Palette',
+      ColoringPageCategory.stickers => const SwatchPalette(
+          title: 'Pop Sticker Vinyl Palette',
           swatches: [
-            AppSwatch.solid(name: 'Whipped Cream', color: Color(0xFFFFF8EE)),
-            AppSwatch.solid(name: 'Strawberry', color: Color(0xFFFF6B8B)),
-            AppSwatch.solid(name: 'Lemon Glaze', color: Color(0xFFFFE066)),
-            AppSwatch.solid(name: 'Mint Gelato', color: Color(0xFF95D5B2)),
-            AppSwatch.solid(name: 'Rich Cocoa', color: Color(0xFF6F4E37)),
+            AppSwatch.solid(name: 'Cherry Pop', color: Color(0xFFFF4D6D)),
+            AppSwatch.solid(name: 'Tangerine Glow', color: Color(0xFFFF9F1C)),
+            AppSwatch.solid(name: 'Sunny Citrus', color: Color(0xFFFFE66D)),
+            AppSwatch.solid(name: 'Mint Fizz', color: Color(0xFF2EC4B6)),
+            AppSwatch.solid(name: 'Sky Candy', color: Color(0xFF4CC9F0)),
+          ],
+        ),
+      ColoringPageCategory.cards => const SwatchPalette(
+          title: 'Greeting Card Celebration Palette',
+          swatches: [
+            AppSwatch.solid(name: 'Festive Crimson', color: Color(0xFFD62839)),
+            AppSwatch.solid(name: 'Champagne Gold', color: Color(0xFFE9B44C)),
+            AppSwatch.solid(name: 'Holly Emerald', color: Color(0xFF2D6A4F)),
+            AppSwatch.solid(name: 'Blush Rose', color: Color(0xFFF28482)),
+            AppSwatch.solid(name: 'Party Sky', color: Color(0xFF3A86FF)),
           ],
         ),
     };

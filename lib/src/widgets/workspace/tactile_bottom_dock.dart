@@ -1,11 +1,15 @@
 import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import '../../engine/app_state_controller.dart';
 import '../../engine/brush_renderer.dart';
 import '../../engine/canvas_controller.dart';
 import '../../engine/texture_generator.dart';
+import '../../l10n/app_strings.dart';
 import '../../models/coloring_models.dart';
 import '../../theme/art_desk_theme.dart';
+import '../swatch_preview.dart';
+import 'pro_unlock_sheet.dart';
 import 'tip_angle_sheet.dart';
 
 enum DeskDockTab { tools, brushes, effects, textures }
@@ -30,6 +34,7 @@ class TactileBottomDock extends StatefulWidget {
   const TactileBottomDock({
     super.key,
     required this.controller,
+    this.appState,
     required this.deskColors,
     required this.mode,
     required this.onOpenSwatches,
@@ -38,6 +43,7 @@ class TactileBottomDock extends StatefulWidget {
   });
 
   final ColoringCanvasController controller;
+  final AppStateController? appState;
   final ArtDeskColors deskColors;
   final WorkspaceMode mode;
   final VoidCallback onOpenSwatches;
@@ -49,10 +55,74 @@ class TactileBottomDock extends StatefulWidget {
 }
 
 class _TactileBottomDockState extends State<TactileBottomDock> {
-  DeskDockTab? _activeTab;
-  bool _showToneBar = false;
+  DeskDockTab? _activeTab = DeskDockTab.brushes;
+  bool _showToneBar = true;
   bool _showFavoritesTab = false;
+  bool _showAllBrushesTab = false;
   bool _showRecentSwatches = false;
+
+  bool _isBrushLocked(BrushTool tool) =>
+      widget.appState != null && !widget.appState!.isBrushUnlocked(tool);
+
+  bool _isTexturesFeatureLocked() =>
+      widget.appState != null &&
+      !widget.appState!.isFeatureUnlocked(StudioFeature.textures);
+
+  bool _isPaperLocked(PaperTextureKind kind) =>
+      widget.appState != null &&
+      !widget.appState!.isPaperTextureUnlocked(kind);
+
+  void _selectBrushOrPrompt(
+    BuildContext context,
+    ColoringCanvasController ctrl,
+    BrushTool tool,
+    ArtDeskColors colors,
+  ) {
+    final appState = widget.appState;
+    if (appState != null && !appState.isBrushUnlocked(tool)) {
+      showStudioUnlockSheet(
+        context: context,
+        colors: colors,
+        appState: appState,
+        title: tool.label,
+        subtitle: 'Pro ${tool.category.label} brush.',
+        icon: tool.icon,
+        singleItemKeySuffix: tool.purchaseKey,
+        onPurchaseSingle: () => appState.purchaseBrush(tool),
+        onUnlocked: () {
+          ctrl.triggerHaptic();
+          ctrl.selectTool(tool);
+        },
+      );
+      return;
+    }
+    ctrl.triggerHaptic();
+    ctrl.selectTool(tool);
+  }
+
+  void _runWithTexturesFeature(
+    BuildContext context,
+    ArtDeskColors colors,
+    VoidCallback applyUnlocked,
+  ) {
+    final appState = widget.appState;
+    if (appState != null && !appState.isFeatureUnlocked(StudioFeature.textures)) {
+      showStudioUnlockSheet(
+        context: context,
+        colors: colors,
+        appState: appState,
+        title: StudioFeature.textures.label,
+        subtitle: StudioFeature.textures.subtitle,
+        icon: StudioFeature.textures.icon,
+        singleItemKeySuffix: StudioFeature.textures.storageKey,
+        onPurchaseSingle: () =>
+            appState.purchaseStudioFeature(StudioFeature.textures),
+        onUnlocked: applyUnlocked,
+      );
+      return;
+    }
+    applyUnlocked();
+  }
 
   void _openTipAndAngleSheet(
     BuildContext context,
@@ -68,6 +138,29 @@ class _TactileBottomDockState extends State<TactileBottomDock> {
       builder: (_) => TipAngleBottomSheet(
         controller: ctrl,
         deskColors: colors,
+      ),
+    );
+  }
+
+  void _openFavoritesManagerSheet(
+    BuildContext context,
+    ColoringCanvasController ctrl,
+    ArtDeskColors colors,
+  ) {
+    HapticFeedback.selectionClick();
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      barrierColor: Colors.black.withValues(alpha: 0.16),
+      builder: (_) => _FavoriteBrushesSheet(
+        controller: ctrl,
+        appState: widget.appState,
+        colors: colors,
+        onToggleFavorite: (tool) {
+          final nextFavs = ctrl.toggleFavoriteTool(tool);
+          widget.onFavoritesChanged?.call(nextFavs);
+        },
       ),
     );
   }
@@ -305,7 +398,7 @@ class _TactileBottomDockState extends State<TactileBottomDock> {
                 Expanded(
                   child: _DockTabButton(
                     icon: Icons.format_color_fill_rounded,
-                    label: 'Tools',
+                    label: AppStrings.current.toolsTab,
                     selected: _activeTab == DeskDockTab.tools,
                     large: isEasy,
                     colors: colors,
@@ -315,7 +408,7 @@ class _TactileBottomDockState extends State<TactileBottomDock> {
                 Expanded(
                   child: _DockTabButton(
                     icon: Icons.brush_rounded,
-                    label: 'Brushes',
+                    label: AppStrings.current.brushesTab,
                     selected: _activeTab == DeskDockTab.brushes,
                     large: isEasy,
                     colors: colors,
@@ -325,7 +418,7 @@ class _TactileBottomDockState extends State<TactileBottomDock> {
                 Expanded(
                   child: _DockTabButton(
                     icon: Icons.auto_awesome_rounded,
-                    label: 'Effects',
+                    label: AppStrings.current.effectsTab,
                     selected: _activeTab == DeskDockTab.effects,
                     large: isEasy,
                     colors: colors,
@@ -335,7 +428,7 @@ class _TactileBottomDockState extends State<TactileBottomDock> {
                 Expanded(
                   child: _DockTabButton(
                     icon: Icons.texture_rounded,
-                    label: 'Textures',
+                    label: AppStrings.current.texturesTab,
                     selected: _activeTab == DeskDockTab.textures,
                     large: isEasy,
                     colors: colors,
@@ -423,12 +516,10 @@ class _TactileBottomDockState extends State<TactileBottomDock> {
               return _ToolTile(
                 tool: tool,
                 selected: selected,
+                isLocked: _isBrushLocked(tool),
                 large: isEasy,
                 colors: colors,
-                onTap: () {
-                  ctrl.triggerHaptic();
-                  ctrl.selectTool(tool);
-                },
+                onTap: () => _selectBrushOrPrompt(context, ctrl, tool, colors),
               );
             },
           ),
@@ -521,7 +612,11 @@ class _TactileBottomDockState extends State<TactileBottomDock> {
     final activeCat = _brushSubCategory;
     final tools = _showFavoritesTab
         ? ctrl.favoriteTools
-        : BrushTool.forCategory(activeCat);
+        : _showAllBrushesTab
+            ? [
+                for (final (cat, _) in subCats) ...BrushTool.forCategory(cat),
+              ]
+            : BrushTool.forCategory(activeCat);
     final previewColor = ctrl.selectedSwatch.representativeColor;
 
     return Column(
@@ -564,8 +659,38 @@ class _TactileBottomDockState extends State<TactileBottomDock> {
                               : colors.textSecondary,
                         ),
                         visualDensity: VisualDensity.compact,
-                        onSelected: (_) =>
-                            setState(() => _showFavoritesTab = true),
+                        onSelected: (_) => setState(() {
+                          _showFavoritesTab = true;
+                          _showAllBrushesTab = false;
+                        }),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        key: const ValueKey('chip_all_brushes'),
+                        label: const Text('All'),
+                        selected: _showAllBrushesTab,
+                        showCheckmark: false,
+                        selectedColor: colors.accent.withValues(alpha: 0.16),
+                        backgroundColor: colors.surfaceMuted,
+                        side: BorderSide(
+                          color: _showAllBrushesTab
+                              ? colors.accent
+                              : colors.border,
+                        ),
+                        labelStyle: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: _showAllBrushesTab
+                              ? colors.accent
+                              : colors.textSecondary,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (_) => setState(() {
+                          _showAllBrushesTab = true;
+                          _showFavoritesTab = false;
+                        }),
                       ),
                     ),
                     for (final (cat, label) in subCats)
@@ -573,25 +698,34 @@ class _TactileBottomDockState extends State<TactileBottomDock> {
                         padding: const EdgeInsets.only(right: 6),
                         child: ChoiceChip(
                           label: Text(label),
-                          selected: !_showFavoritesTab && activeCat == cat,
+                          selected: !_showFavoritesTab &&
+                              !_showAllBrushesTab &&
+                              activeCat == cat,
                           showCheckmark: false,
                           selectedColor: colors.accent.withValues(alpha: 0.16),
                           backgroundColor: colors.surfaceMuted,
                           side: BorderSide(
-                            color: !_showFavoritesTab && activeCat == cat
+                            color: !_showFavoritesTab &&
+                                    !_showAllBrushesTab &&
+                                    activeCat == cat
                                 ? colors.accent
                                 : colors.border,
                           ),
                           labelStyle: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
-                            color: !_showFavoritesTab && activeCat == cat
+                            color: !_showFavoritesTab &&
+                                    !_showAllBrushesTab &&
+                                    activeCat == cat
                                 ? colors.accent
                                 : colors.textSecondary,
                           ),
                           visualDensity: VisualDensity.compact,
                           onSelected: (_) {
-                            setState(() => _showFavoritesTab = false);
+                            setState(() {
+                              _showFavoritesTab = false;
+                              _showAllBrushesTab = false;
+                            });
                             ctrl.triggerHaptic();
                             ctrl.selectCategory(cat);
                           },
@@ -601,74 +735,78 @@ class _TactileBottomDockState extends State<TactileBottomDock> {
                 ),
               ),
             ),
-            if (!isEasy)
-              InkWell(
-                key: const ValueKey('btn_tip_angle_sheet'),
-                onTap: () => _openTipAndAngleSheet(context, ctrl, colors),
-                borderRadius: BorderRadius.circular(14),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colors.surfaceMuted,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: colors.border),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      RotatedTipGlyph(
-                        tipShape: ctrl.tipShape,
-                        angleDeg: ctrl.brushAngleDeg,
-                        color: colors.accent,
-                        size: 16,
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        '${ctrl.tipShape.label} ${ctrl.brushAngleDeg.round()}°',
-                        style: TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          color: colors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(width: 2),
-                      Icon(
-                        Icons.keyboard_arrow_up_rounded,
-                        size: 14,
-                        color: colors.textSecondary,
-                      ),
-                    ],
+            if (!isEasy) ...[
+              const SizedBox(width: 4),
+              Tooltip(
+                message:
+                    'Brush Nib & Angle (${ctrl.tipShape.label} ${ctrl.brushAngleDeg.round()}°)',
+                child: InkWell(
+                  key: const ValueKey('btn_tip_angle_sheet'),
+                  onTap: () => _openTipAndAngleSheet(context, ctrl, colors),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: colors.surfaceMuted,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: colors.border),
+                    ),
+                    child: Icon(
+                      Icons.settings_rounded,
+                      size: 16,
+                      color: colors.accent,
+                    ),
                   ),
                 ),
               ),
+            ],
+            const SizedBox(width: 4),
+            InkWell(
+              key: const ValueKey('btn_close_brushes_tray'),
+              onTap: () => setState(() => _activeTab = null),
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: const EdgeInsets.all(4),
+                child: Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 18,
+                  color: colors.textSecondary,
+                ),
+              ),
+            ),
           ],
         ),
         const SizedBox(height: 8),
         SizedBox(
           height: isEasy ? 102 : 96,
           child: ListView.separated(
+            key: const ValueKey('list_brush_cards'),
             scrollDirection: Axis.horizontal,
-            itemCount: tools.length,
+            itemCount: _showFavoritesTab ? tools.length + 1 : tools.length,
             separatorBuilder: (_, _) => const SizedBox(width: 8),
             itemBuilder: (_, index) {
-              final tool = tools[index];
+              if (_showFavoritesTab && index == 0) {
+                return _ManageFavoritesCard(
+                  favoriteCount: ctrl.favoriteTools.length,
+                  colors: colors,
+                  onTap: () => _openFavoritesManagerSheet(context, ctrl, colors),
+                );
+              }
+              final tool = tools[_showFavoritesTab ? index - 1 : index];
               final selected = ctrl.selectedTool == tool;
               return _BrushStrokeCard(
                 tool: tool,
                 selected: selected,
                 isFavorite: ctrl.isFavoriteTool(tool),
+                isLocked: _isBrushLocked(tool),
                 previewColor: previewColor,
                 tipShape: ctrl.tipShape,
                 angleDeg: ctrl.brushAngleDeg,
                 textures: ctrl.textures,
                 colors: colors,
-                onTap: () {
-                  ctrl.triggerHaptic();
-                  ctrl.selectTool(tool);
-                },
+                onTap: () => _selectBrushOrPrompt(context, ctrl, tool, colors),
                 onToggleFavorite: () {
                   final nextFavs = ctrl.toggleFavoriteTool(tool);
                   widget.onFavoritesChanged?.call(nextFavs);
@@ -790,12 +928,10 @@ class _TactileBottomDockState extends State<TactileBottomDock> {
               return _ToolTile(
                 tool: tool,
                 selected: ctrl.selectedTool == tool,
+                isLocked: _isBrushLocked(tool),
                 large: false,
                 colors: colors,
-                onTap: () {
-                  ctrl.triggerHaptic();
-                  ctrl.selectTool(tool);
-                },
+                onTap: () => _selectBrushOrPrompt(context, ctrl, tool, colors),
               );
             },
           ),
@@ -833,6 +969,13 @@ class _TactileBottomDockState extends State<TactileBottomDock> {
                       Padding(
                         padding: const EdgeInsets.only(right: 6),
                         child: ChoiceChip(
+                          avatar: _isPaperLocked(p)
+                              ? const Icon(
+                                  Icons.lock_rounded,
+                                  size: 12,
+                                  color: Color(0xFFD97706),
+                                )
+                              : null,
                           label: Text(p.label),
                           selected: ctrl.paperTexture == p,
                           showCheckmark: false,
@@ -851,6 +994,13 @@ class _TactileBottomDockState extends State<TactileBottomDock> {
                           ),
                           visualDensity: VisualDensity.compact,
                           onSelected: (_) {
+                            if (_isPaperLocked(p)) {
+                              _runWithTexturesFeature(context, colors, () {
+                                ctrl.setPaperTexture(p);
+                                widget.onPaperTextureSelected(p);
+                              });
+                              return;
+                            }
                             ctrl.setPaperTexture(p);
                             widget.onPaperTextureSelected(p);
                           },
@@ -880,14 +1030,16 @@ class _TactileBottomDockState extends State<TactileBottomDock> {
             separatorBuilder: (_, _) => const SizedBox(width: 8),
             itemBuilder: (_, index) {
               final preset = _texturePresets[index];
-              final selected = ctrl.selectedTool == preset.tool &&
+              final texturesLocked = _isTexturesFeatureLocked();
+              final selected = !texturesLocked &&
+                  ctrl.selectedTool == preset.tool &&
                   ctrl.baseSwatch.name == preset.swatch.name;
               return GestureDetector(
-                onTap: () {
+                onTap: () => _runWithTexturesFeature(context, colors, () {
                   ctrl.triggerHaptic();
                   ctrl.selectSwatch(preset.swatch);
                   ctrl.selectTool(preset.tool);
-                },
+                }),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
                   width: 112,
@@ -931,7 +1083,43 @@ class _TactileBottomDockState extends State<TactileBottomDock> {
                             ),
                           ),
                           const Spacer(),
-                          if (selected)
+                          if (texturesLocked)
+                            Flexible(
+                              child: Container(
+                                margin: const EdgeInsets.only(left: 4),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF59E0B),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: const FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.lock_rounded,
+                                        size: 9,
+                                        color: Colors.white,
+                                      ),
+                                      SizedBox(width: 2),
+                                      Text(
+                                        '€0.25/mo',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 8.5,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            )
+                          else if (selected)
                             Icon(
                               Icons.check_circle_rounded,
                               size: 15,
@@ -1080,14 +1268,26 @@ class _SwatchesPillButton extends StatelessWidget {
                 height: large ? 24 : 20,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: isGrad ? swatch.toGradient() : null,
-                  color: isGrad ? null : swatch.representativeColor,
                   border: Border.all(color: Colors.white, width: 2),
+                ),
+                child: ClipOval(
+                  child: swatch.kind == SwatchKind.texture
+                      ? SwatchPreviewTile(
+                          swatch: swatch,
+                          size: large ? 20 : 16,
+                          borderRadius: 10,
+                        )
+                      : DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: isGrad ? swatch.toGradient() : null,
+                            color: isGrad ? null : swatch.representativeColor,
+                          ),
+                        ),
                 ),
               ),
               const SizedBox(width: 6),
               Text(
-                'Swatches',
+                AppStrings.current.swatchesTab,
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: large ? 12 : 11,
@@ -1251,12 +1451,6 @@ class _QuickHarmonyStrip extends StatelessWidget {
                             height: sz,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              gradient: shaded.kind == SwatchKind.gradient
-                                  ? shaded.toGradient()
-                                  : null,
-                              color: shaded.kind == SwatchKind.gradient
-                                  ? null
-                                  : shaded.representativeColor,
                               border: Border.all(
                                 color: selected
                                     ? colors.accent
@@ -1276,6 +1470,24 @@ class _QuickHarmonyStrip extends StatelessWidget {
                                       ),
                                     ]
                                   : null,
+                            ),
+                            child: ClipOval(
+                              child: shaded.kind == SwatchKind.texture
+                                  ? SwatchPreviewTile(
+                                      swatch: shaded,
+                                      size: sz,
+                                      borderRadius: sz / 2,
+                                    )
+                                  : DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        gradient: shaded.kind == SwatchKind.gradient
+                                            ? shaded.toGradient()
+                                            : null,
+                                        color: shaded.kind == SwatchKind.gradient
+                                            ? null
+                                            : shaded.representativeColor,
+                                      ),
+                                    ),
                             ),
                           ),
                         ),
@@ -1342,7 +1554,11 @@ class _QuickHarmonyStrip extends StatelessWidget {
           ),
           if (showToneBar && !isEasy) ...[
             const SizedBox(height: 8),
-            _VisualShadeBar(controller: controller, colors: colors),
+            _VisualShadeBar(
+              controller: controller,
+              colors: colors,
+              onClose: onToggleToneBar,
+            ),
           ],
         ],
       ),
@@ -1354,6 +1570,7 @@ class _ToolTile extends StatelessWidget {
   const _ToolTile({
     required this.tool,
     required this.selected,
+    this.isLocked = false,
     required this.large,
     required this.colors,
     required this.onTap,
@@ -1361,6 +1578,7 @@ class _ToolTile extends StatelessWidget {
 
   final BrushTool tool;
   final bool selected;
+  final bool isLocked;
   final bool large;
   final ArtDeskColors colors;
   final VoidCallback onTap;
@@ -1383,26 +1601,49 @@ class _ToolTile extends StatelessWidget {
             width: selected ? 1.8 : 1.0,
           ),
         ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+        child: Stack(
           children: [
-            Icon(
-              tool.icon,
-              size: large ? 24 : 21,
-              color: selected ? colors.accent : colors.textPrimary,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              tool.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                color: selected ? colors.accent : colors.textPrimary,
+            Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    tool.icon,
+                    size: large ? 24 : 21,
+                    color: selected ? colors.accent : colors.textPrimary,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    tool.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                      color: selected ? colors.accent : colors.textPrimary,
+                    ),
+                  ),
+                ],
               ),
             ),
+            if (isLocked)
+              Positioned(
+                top: 0,
+                right: 0,
+                child: Container(
+                  padding: const EdgeInsets.all(2.5),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFF59E0B),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.lock_rounded,
+                    size: 9,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -1415,6 +1656,7 @@ class _BrushStrokeCard extends StatelessWidget {
     required this.tool,
     required this.selected,
     required this.isFavorite,
+    this.isLocked = false,
     required this.previewColor,
     required this.tipShape,
     required this.angleDeg,
@@ -1427,6 +1669,7 @@ class _BrushStrokeCard extends StatelessWidget {
   final BrushTool tool;
   final bool selected;
   final bool isFavorite;
+  final bool isLocked;
   final Color previewColor;
   final BrushTipShape tipShape;
   final double angleDeg;
@@ -1438,6 +1681,7 @@ class _BrushStrokeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
+      key: ValueKey('brush_card_${tool.name}'),
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
@@ -1476,15 +1720,16 @@ class _BrushStrokeCard extends StatelessWidget {
                   ),
                 ),
                 GestureDetector(
+                  key: ValueKey('btn_fav_star_${tool.name}'),
                   onTap: onToggleFavorite,
                   behavior: HitTestBehavior.opaque,
                   child: Padding(
-                    padding: const EdgeInsets.only(left: 2),
+                    padding: const EdgeInsets.fromLTRB(4, 2, 0, 2),
                     child: Icon(
                       isFavorite
                           ? Icons.star_rounded
                           : Icons.star_outline_rounded,
-                      size: 14,
+                      size: 16,
                       color: isFavorite
                           ? const Color(0xFFF59E0B)
                           : colors.textSecondary.withValues(alpha: 0.55),
@@ -1497,20 +1742,59 @@ class _BrushStrokeCard extends StatelessWidget {
             Expanded(
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(10),
-                child: ColoredBox(
-                  color: colors.isDark
-                      ? const Color(0xFF1A1A20)
-                      : const Color(0xFFFFFDF9),
-                  child: CustomPaint(
-                    size: Size.infinite,
-                    painter: _MiniStrokePreviewPainter(
-                      tool: tool,
-                      color: previewColor,
-                      tipShape: tipShape,
-                      angleDeg: angleDeg,
-                      textures: textures,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ColoredBox(
+                      color: colors.isDark
+                          ? const Color(0xFF1A1A20)
+                          : const Color(0xFFFFFDF9),
+                      child: CustomPaint(
+                        size: Size.infinite,
+                        painter: _MiniStrokePreviewPainter(
+                          tool: tool,
+                          color: previewColor,
+                          tipShape: tipShape,
+                          angleDeg: angleDeg,
+                          textures: textures,
+                        ),
+                      ),
                     ),
-                  ),
+                    if (isLocked)
+                      Positioned(
+                        right: 4,
+                        bottom: 4,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 5,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF59E0B),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.lock_rounded,
+                                size: 9,
+                                color: Colors.white,
+                              ),
+                              SizedBox(width: 2),
+                              Text(
+                                '€0.25/mo',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 8.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -1766,10 +2050,12 @@ class _VisualShadeBar extends StatelessWidget {
   const _VisualShadeBar({
     required this.controller,
     required this.colors,
+    this.onClose,
   });
 
   final ColoringCanvasController controller;
   final ArtDeskColors colors;
+  final VoidCallback? onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -1921,6 +2207,21 @@ class _VisualShadeBar extends StatelessWidget {
               ),
             ),
           ),
+          if (onClose != null) ...[
+            const SizedBox(width: 4),
+            GestureDetector(
+              key: const ValueKey('btn_shade_close'),
+              onTap: onClose,
+              child: Padding(
+                padding: const EdgeInsets.all(2),
+                child: Icon(
+                  Icons.close_rounded,
+                  size: 15,
+                  color: colors.textSecondary,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -2102,4 +2403,423 @@ class _LinesBoxCheckboxPainter extends CustomPainter {
       oldDelegate.inside != inside ||
       oldDelegate.boxStrokeColor != boxStrokeColor ||
       oldDelegate.paintColor != paintColor;
+}
+
+class _ManageFavoritesCard extends StatelessWidget {
+  const _ManageFavoritesCard({
+    required this.favoriteCount,
+    required this.colors,
+    required this.onTap,
+  });
+
+  final int favoriteCount;
+  final ArtDeskColors colors;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      key: const ValueKey('btn_manage_favorites'),
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        width: 82,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        decoration: BoxDecoration(
+          color: colors.accent.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: colors.accent.withValues(alpha: 0.45),
+            width: 1.2,
+          ),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                color: colors.accent.withValues(alpha: 0.16),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.tune_rounded,
+                size: 17,
+                color: colors.accent,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Manage',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                color: colors.accent,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '$favoriteCount ★',
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                color: colors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FavoriteBrushesSheet extends StatefulWidget {
+  const _FavoriteBrushesSheet({
+    required this.controller,
+    this.appState,
+    required this.colors,
+    required this.onToggleFavorite,
+  });
+
+  final ColoringCanvasController controller;
+  final AppStateController? appState;
+  final ArtDeskColors colors;
+  final ValueChanged<BrushTool> onToggleFavorite;
+
+  @override
+  State<_FavoriteBrushesSheet> createState() => _FavoriteBrushesSheetState();
+}
+
+class _FavoriteBrushesSheetState extends State<_FavoriteBrushesSheet> {
+  BrushCategory? _filterCategory;
+  bool _favoritesOnly = false;
+
+  List<BrushTool> get _allSelectableBrushes => [
+        for (final cat in BrushCategory.values)
+          if (cat != BrushCategory.effects) ...BrushTool.forCategory(cat),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = widget.colors;
+    final ctrl = widget.controller;
+
+    return AnimatedBuilder(
+      animation: ctrl,
+      builder: (context, _) {
+        final favs = ctrl.favoriteTools;
+        final previewColor = ctrl.selectedSwatch.representativeColor;
+        final visibleTools = _allSelectableBrushes.where((tool) {
+          if (_favoritesOnly && !ctrl.isFavoriteTool(tool)) return false;
+          if (_filterCategory != null && tool.category != _filterCategory) {
+            return false;
+          }
+          return true;
+        }).toList(growable: false);
+
+        final categories = BrushCategory.values
+            .where((c) => c != BrushCategory.effects)
+            .toList(growable: false);
+
+        return SafeArea(
+          child: FractionallySizedBox(
+            heightFactor: 0.78,
+            child: Container(
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(24)),
+                border: Border(top: BorderSide(color: colors.border)),
+              ),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: colors.border,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.star_rounded,
+                        color: Color(0xFFF59E0B),
+                        size: 22,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Favorite Brushes',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                                color: colors.textPrimary,
+                              ),
+                            ),
+                            Text(
+                              '${favs.length} selected • Tap any brush to add or remove',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: colors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: Text(
+                          'Done',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: colors.accent,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(
+                            label: const Text('All'),
+                            selected: !_favoritesOnly && _filterCategory == null,
+                            showCheckmark: false,
+                            visualDensity: VisualDensity.compact,
+                            selectedColor:
+                                colors.accent.withValues(alpha: 0.16),
+                            backgroundColor: colors.surfaceMuted,
+                            labelStyle: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color:
+                                  !_favoritesOnly && _filterCategory == null
+                                      ? colors.accent
+                                      : colors.textSecondary,
+                            ),
+                            onSelected: (_) => setState(() {
+                              _favoritesOnly = false;
+                              _filterCategory = null;
+                            }),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(
+                            avatar: const Icon(
+                              Icons.star_rounded,
+                              size: 14,
+                              color: Color(0xFFF59E0B),
+                            ),
+                            label: Text('Pinned (${favs.length})'),
+                            selected: _favoritesOnly,
+                            showCheckmark: false,
+                            visualDensity: VisualDensity.compact,
+                            selectedColor:
+                                colors.accent.withValues(alpha: 0.16),
+                            backgroundColor: colors.surfaceMuted,
+                            labelStyle: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: _favoritesOnly
+                                  ? colors.accent
+                                  : colors.textSecondary,
+                            ),
+                            onSelected: (_) => setState(() {
+                              _favoritesOnly = !_favoritesOnly;
+                              if (_favoritesOnly) _filterCategory = null;
+                            }),
+                          ),
+                        ),
+                        for (final cat in categories)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ChoiceChip(
+                              label: Text(cat.label),
+                              selected:
+                                  !_favoritesOnly && _filterCategory == cat,
+                              showCheckmark: false,
+                              visualDensity: VisualDensity.compact,
+                              selectedColor:
+                                  colors.accent.withValues(alpha: 0.16),
+                              backgroundColor: colors.surfaceMuted,
+                              labelStyle: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color:
+                                    !_favoritesOnly && _filterCategory == cat
+                                        ? colors.accent
+                                        : colors.textSecondary,
+                              ),
+                              onSelected: (_) => setState(() {
+                                _favoritesOnly = false;
+                                _filterCategory = cat;
+                              }),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Expanded(
+                    child: visibleTools.isEmpty
+                        ? Center(
+                            child: Text(
+                              'No brushes in this filter yet.\nTap All to browse & pin brushes.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: colors.textSecondary,
+                              ),
+                            ),
+                          )
+                        : GridView.builder(
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 2,
+                              mainAxisSpacing: 8,
+                              crossAxisSpacing: 8,
+                              childAspectRatio: 1.65,
+                            ),
+                            itemCount: visibleTools.length,
+                            itemBuilder: (_, index) {
+                              final tool = visibleTools[index];
+                              final isFav = ctrl.isFavoriteTool(tool);
+                              final isLocked = widget.appState != null &&
+                                  !widget.appState!.isBrushUnlocked(tool);
+                              return InkWell(
+                                key: ValueKey('manage_fav_${tool.name}'),
+                                onTap: () => widget.onToggleFavorite(tool),
+                                borderRadius: BorderRadius.circular(14),
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 160),
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: isFav
+                                        ? const Color(0xFFF59E0B)
+                                            .withValues(alpha: 0.1)
+                                        : colors.surfaceMuted,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: isFav
+                                          ? const Color(0xFFF59E0B)
+                                          : colors.border,
+                                      width: isFav ? 1.5 : 1.0,
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          _BrushTipIllustration(
+                                            tool: tool,
+                                            color: isFav
+                                                ? colors.accent
+                                                : colors.textPrimary,
+                                          ),
+                                          const SizedBox(width: 5),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  tool.label,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: colors.textPrimary,
+                                                  ),
+                                                ),
+                                                Text(
+                                                  isLocked
+                                                      ? '${tool.category.label} • €0.25/mo'
+                                                      : tool.category.label,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 9.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: isLocked
+                                                        ? const Color(0xFFD97706)
+                                                        : colors.textSecondary,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          Icon(
+                                            isFav
+                                                ? Icons.star_rounded
+                                                : Icons.star_outline_rounded,
+                                            size: 19,
+                                            color: isFav
+                                                ? const Color(0xFFF59E0B)
+                                                : colors.textSecondary
+                                                    .withValues(alpha: 0.55),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 6),
+                                      Expanded(
+                                        child: ClipRRect(
+                                          borderRadius:
+                                              BorderRadius.circular(8),
+                                          child: ColoredBox(
+                                            color: colors.isDark
+                                                ? const Color(0xFF1A1A20)
+                                                : const Color(0xFFFFFDF9),
+                                            child: CustomPaint(
+                                              size: Size.infinite,
+                                              painter:
+                                                  _MiniStrokePreviewPainter(
+                                                tool: tool,
+                                                color: previewColor,
+                                                tipShape: ctrl.tipShape,
+                                                angleDeg: ctrl.brushAngleDeg,
+                                                textures: ctrl.textures,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
 }

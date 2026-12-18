@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import '../data/coloring_pages.dart';
+import '../engine/app_state_controller.dart';
 import '../theme/art_desk_theme.dart';
+import 'gallery/artwork_grid_card.dart';
 import 'page_thumbnail.dart';
 
 class PagePickerSheet extends StatefulWidget {
@@ -10,12 +12,14 @@ class PagePickerSheet extends StatefulWidget {
     required this.onSelectPage,
     this.deskColors,
     this.isProUnlocked = false,
+    this.appState,
   });
 
   final int currentIndex;
   final ValueChanged<int> onSelectPage;
   final ArtDeskColors? deskColors;
   final bool isProUnlocked;
+  final AppStateController? appState;
 
   @override
   State<PagePickerSheet> createState() => _PagePickerSheetState();
@@ -23,11 +27,23 @@ class PagePickerSheet extends StatefulWidget {
 
 class _PagePickerSheetState extends State<PagePickerSheet> {
   ColoringPageCategory? _selectedCategory;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final season = SeasonalAtmosphereProvider.resolveCurrentSeason();
-    final items = ColoringPages.forCategory(_selectedCategory);
+    final items = ColoringPages.searchAndFilter(
+      category: _selectedCategory,
+      query: _searchQuery,
+      season: season,
+    );
     final colors = widget.deskColors ??
         AppThemeColors.from(
           surfaceTheme: Theme.of(context).brightness == Brightness.dark
@@ -83,6 +99,62 @@ class _PagePickerSheetState extends State<PagePickerSheet> {
                 ),
               ),
 
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: TextField(
+                  key: const ValueKey('input_picker_search'),
+                  controller: _searchController,
+                  onChanged: (v) => setState(() => _searchQuery = v),
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: colors.textPrimary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    filled: true,
+                    fillColor: colors.surfaceMuted,
+                    hintText: 'Search anime, gacha, portrait, stickers...',
+                    hintStyle: TextStyle(fontSize: 12, color: colors.textSecondary),
+                    prefixIcon: Icon(
+                      Icons.search_rounded,
+                      size: 18,
+                      color: colors.textSecondary,
+                    ),
+                    suffixIcon: _searchQuery.isEmpty
+                        ? null
+                        : IconButton(
+                            key: const ValueKey('btn_picker_search_clear'),
+                            icon: Icon(
+                              Icons.close_rounded,
+                              size: 17,
+                              color: colors.textSecondary,
+                            ),
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _searchQuery = '');
+                            },
+                          ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: colors.border),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: colors.border),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(color: colors.accent, width: 1.5),
+                    ),
+                  ),
+                ),
+              ),
+
               // Category filter strip
               SizedBox(
                 height: 38,
@@ -91,7 +163,7 @@ class _PagePickerSheetState extends State<PagePickerSheet> {
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   children: [
                     Padding(
-                      padding: const EdgeInsets.only(right: 6),
+                      padding: const EdgeInsetsDirectional.only(end: 6),
                       child: ChoiceChip(
                         label: const Text('All'),
                         selected: _selectedCategory == null,
@@ -117,7 +189,7 @@ class _PagePickerSheetState extends State<PagePickerSheet> {
                     ...ColoringPageCategory.values.map((cat) {
                       final sel = _selectedCategory == cat;
                       return Padding(
-                        padding: const EdgeInsets.only(right: 6),
+                        padding: const EdgeInsetsDirectional.only(end: 6),
                         child: ChoiceChip(
                           avatar: Icon(
                             cat.isSeasonal ? season.icon : cat.icon,
@@ -154,16 +226,32 @@ class _PagePickerSheetState extends State<PagePickerSheet> {
                     crossAxisCount: 2,
                     mainAxisSpacing: 12,
                     crossAxisSpacing: 12,
-                    childAspectRatio: 0.78,
+                    childAspectRatio: 0.75,
                   ),
                   itemCount: items.length,
                   itemBuilder: (context, pos) {
                     final (pageIdx, page) = items[pos];
                     final isSelected = pageIdx == widget.currentIndex;
+                    final isOwned = !page.isPro ||
+                        widget.isProUnlocked ||
+                        (widget.appState?.isPagePurchased(page) ?? false);
 
-                    return InkWell(
+                    return RepaintBoundary(
+                      child: InkWell(
                       borderRadius: BorderRadius.circular(18),
                       onTap: () {
+                        if (!isOwned) {
+                          Navigator.pop(context);
+                          openArtworkWithProPreview(
+                            context: context,
+                            pageIndex: pageIdx,
+                            deskColors: colors,
+                            isProUnlocked: widget.isProUnlocked,
+                            appState: widget.appState,
+                            onLaunchStudio: widget.onSelectPage,
+                          );
+                          return;
+                        }
                         widget.onSelectPage(pageIdx);
                         Navigator.pop(context);
                       },
@@ -197,10 +285,10 @@ class _PagePickerSheetState extends State<PagePickerSheet> {
                                       ),
                                     ),
                                   ),
-                                  if (page.isPro && !widget.isProUnlocked)
-                                    Positioned(
+                                  if (!isOwned)
+                                    PositionedDirectional(
                                       top: 6,
-                                      right: 6,
+                                      end: 6,
                                       child: Container(
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 6,
@@ -211,18 +299,18 @@ class _PagePickerSheetState extends State<PagePickerSheet> {
                                           borderRadius:
                                               BorderRadius.circular(10),
                                         ),
-                                        child: const Row(
+                                        child: Row(
                                           mainAxisSize: MainAxisSize.min,
                                           children: [
-                                            Icon(
+                                            const Icon(
                                               Icons.workspace_premium_rounded,
                                               size: 11,
                                               color: Colors.white,
                                             ),
-                                            SizedBox(width: 2),
+                                            const SizedBox(width: 2),
                                             Text(
-                                              'PRO',
-                                              style: TextStyle(
+                                              page.storeBadgeLabel,
+                                              style: const TextStyle(
                                                 color: Colors.white,
                                                 fontSize: 9,
                                                 fontWeight: FontWeight.w800,
@@ -260,6 +348,7 @@ class _PagePickerSheetState extends State<PagePickerSheet> {
                           ],
                         ),
                       ),
+                    ),
                     );
                   },
                 ),

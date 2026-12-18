@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import '../engine/canvas_controller.dart';
+import '../l10n/app_strings.dart';
 import '../theme/art_desk_theme.dart';
 
 class TopToolbar extends StatelessWidget {
@@ -34,21 +35,19 @@ class TopToolbar extends StatelessWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Clear this page?'),
-        content: const Text(
-          'This will remove all colors on the current page. You can still tap Undo if needed.',
-        ),
+        title: Text(AppStrings.current.clearPageTitle),
+        content: Text(AppStrings.current.clearPageBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+            child: Text(AppStrings.current.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: FilledButton.styleFrom(
               backgroundColor: const Color(0xFFDC2626),
             ),
-            child: const Text('Clear Page'),
+            child: Text(AppStrings.current.clearPageBtn),
           ),
         ],
       ),
@@ -61,7 +60,7 @@ class TopToolbar extends StatelessWidget {
   void _stepZoom(BuildContext context, double factor) {
     final m = transformationController.value.clone();
     final currentScale = m.getMaxScaleOnAxis();
-    final targetScale = (currentScale * factor).clamp(0.85, 6.0);
+    final targetScale = (currentScale * factor).clamp(0.85, 20.0);
     final applied = targetScale / currentScale;
     if ((applied - 1.0).abs() < 0.005) return;
 
@@ -221,19 +220,19 @@ class TopToolbar extends StatelessWidget {
                     ),
                   ),
                   const PopupMenuDivider(),
-                  const PopupMenuItem(
+                  PopupMenuItem(
                     value: 'clear',
                     child: Row(
                       children: [
-                        Icon(
+                        const Icon(
                           Icons.delete_outline_rounded,
                           size: 18,
                           color: Color(0xFFDC2626),
                         ),
-                        SizedBox(width: 10),
+                        const SizedBox(width: 10),
                         Text(
-                          'Clear Page',
-                          style: TextStyle(
+                          AppStrings.current.clearPageBtn,
+                          style: const TextStyle(
                             color: Color(0xFFDC2626),
                             fontWeight: FontWeight.w600,
                           ),
@@ -332,7 +331,9 @@ class _ModeSegmentedPill extends StatelessWidget {
                       : null,
                 ),
                 child: Text(
-                  item.label,
+                  item == WorkspaceMode.easy
+                      ? AppStrings.current.easyModeShort
+                      : AppStrings.current.studioModeShort,
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,

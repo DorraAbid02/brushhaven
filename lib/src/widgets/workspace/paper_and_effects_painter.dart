@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import '../../theme/art_desk_theme.dart';
 
@@ -160,4 +161,81 @@ class FinishingEffectPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant FinishingEffectPainter oldDelegate) =>
       oldDelegate.effect != effect || oldDelegate.intensity != intensity;
+}
+
+/// Renders a soft transparency checkerboard behind die-cut sticker art
+/// so users clearly see the transparent edges while coloring or exporting.
+class TransparencyCheckerboardPainter extends CustomPainter {
+  const TransparencyCheckerboardPainter({
+    this.cellSize = 14.0,
+    this.lightColor = const Color(0xFFF3F5F8),
+    this.darkColor = const Color(0xFFE3E7EE),
+  });
+
+  final double cellSize;
+  final Color lightColor;
+  final Color darkColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = lightColor);
+    final darkPaint = Paint()..color = darkColor;
+    final cols = (size.width / cellSize).ceil();
+    final rows = (size.height / cellSize).ceil();
+    for (int r = 0; r < rows; r++) {
+      for (int c = (r.isEven ? 1 : 0); c < cols; c += 2) {
+        canvas.drawRect(
+          Rect.fromLTWH(c * cellSize, r * cellSize, cellSize, cellSize),
+          darkPaint,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant TransparencyCheckerboardPainter oldDelegate) =>
+      oldDelegate.cellSize != cellSize ||
+      oldDelegate.lightColor != lightColor ||
+      oldDelegate.darkColor != darkColor;
+}
+
+/// Paints the die-cut vinyl sticker paper shape tinted by the active paper color
+/// and optional paper grain, leaving outside pixels completely transparent.
+class StickerVinylBasePainter extends CustomPainter {
+  const StickerVinylBasePainter({
+    required this.stickerBaseImage,
+    required this.paperColor,
+    required this.paperTexture,
+  });
+
+  final ui.Image? stickerBaseImage;
+  final Color paperColor;
+  final PaperTextureKind paperTexture;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final mask = stickerBaseImage;
+    if (mask == null) return;
+    final rect = Offset.zero & size;
+    canvas.saveLayer(rect, Paint());
+    canvas.drawRect(rect, Paint()..color = paperColor);
+    if (paperTexture != PaperTextureKind.smooth) {
+      PaperAndEffectsHelper.paintPaperTexture(canvas, size, paperTexture);
+    }
+    canvas.drawImageRect(
+      mask,
+      Rect.fromLTWH(0, 0, mask.width.toDouble(), mask.height.toDouble()),
+      rect,
+      Paint()
+        ..blendMode = BlendMode.dstIn
+        ..filterQuality = FilterQuality.high,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant StickerVinylBasePainter oldDelegate) =>
+      oldDelegate.stickerBaseImage != stickerBaseImage ||
+      oldDelegate.paperColor != paperColor ||
+      oldDelegate.paperTexture != paperTexture;
 }

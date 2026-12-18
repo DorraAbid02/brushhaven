@@ -1,6 +1,7 @@
 import 'dart:collection';
-import 'dart:typed_data';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -11,6 +12,7 @@ class PreparedPageArt {
     required this.outlineOverlay,
     required this.wallMask,
     required this.regionIds,
+    this.stickerBaseImage,
   });
 
   final int width;
@@ -18,6 +20,9 @@ class PreparedPageArt {
   final ui.Image outlineOverlay;
   final Uint8List wallMask;
   final Int32List regionIds;
+  final ui.Image? stickerBaseImage;
+
+  bool get isSticker => stickerBaseImage != null;
 
   final Map<int, FloodFillResult> _cachedRegionMasks = {};
 
@@ -33,6 +38,7 @@ class PreparedPageArt {
 
   void dispose() {
     outlineOverlay.dispose();
+    stickerBaseImage?.dispose();
     for (final res in _cachedRegionMasks.values) {
       res.dispose();
     }
@@ -54,28 +60,89 @@ class FloodFillResult {
   void dispose() => maskImage.dispose();
 }
 
-/// Converts vector line-art into a transparent top outline overlay + connected region map,
-/// and provides synchronous cached region masks for Tap-to-Fill and Stay-Inside-Lines clipping.
+/// Converts vector or raster line-art into a transparent top outline overlay +
+/// connected region map, and provides synchronous cached region masks for
+/// Tap-to-Fill and Stay-Inside-Lines clipping.
 class FloodFillEngine {
   FloodFillEngine._();
+
+  /// Instant synchronous blank-canvas preparation with zero outline lines,
+  /// zero offscreen byte extraction, and no UI-blocking region BFS.
+  static PreparedPageArt prepareBlankArtSync({
+    required int width,
+    required int height,
+  }) {
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder, const Rect.fromLTWH(0, 0, 1, 1));
+    final picture = recorder.endRecording();
+    final emptyOverlay = picture.toImageSync(1, 1);
+    picture.dispose();
+
+    final pixelCount = width * height;
+    return PreparedPageArt(
+      width: width,
+      height: height,
+      outlineOverlay: emptyOverlay,
+      wallMask: Uint8List(pixelCount),
+      regionIds: Int32List(pixelCount)..fillRange(0, pixelCount, 1),
+    );
+  }
 
   static Future<PreparedPageArt> preparePageArt({
     required int width,
     required int height,
     void Function(Canvas canvas, Size size)? drawLineArt,
     String? assetPath,
+    bool isSticker = false,
   }) async {
     final ui.Image rawImage;
     if (assetPath != null) {
       final data = await rootBundle.load(assetPath);
-      final codec = await ui.instantiateImageCodec(
-        data.buffer.asUint8List(),
-        targetWidth: width,
-        targetHeight: height,
-      );
-      final frame = await codec.getNextFrame();
-      rawImage = frame.image;
-      codec.dispose();
+      if (isSticker) {
+        final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+        final frame = await codec.getNextFrame();
+        final decoded = frame.image;
+        codec.dispose();
+
+        final srcW = decoded.width.toDouble();
+        final srcH = decoded.height.toDouble();
+        final maxSide = math.min(width, height) - 48.0;
+        final fitted = applyBoxFit(
+          BoxFit.contain,
+          Size(srcW, srcH),
+          Size(maxSide, maxSide),
+        );
+        final dstRect = Rect.fromCenter(
+          center: Offset(width / 2, height / 2),
+          width: fitted.destination.width,
+          height: fitted.destination.height,
+        );
+
+        final recorder = ui.PictureRecorder();
+        final canvas = Canvas(
+          recorder,
+          Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+        );
+        canvas.drawImageRect(
+          decoded,
+          Rect.fromLTWH(0, 0, srcW, srcH),
+          dstRect,
+          Paint()..filterQuality = FilterQuality.high,
+        );
+        final picture = recorder.endRecording();
+        rawImage = await picture.toImage(width, height);
+        picture.dispose();
+        decoded.dispose();
+      } else {
+        final codec = await ui.instantiateImageCodec(
+          data.buffer.asUint8List(),
+          targetWidth: width,
+          targetHeight: height,
+        );
+        final frame = await codec.getNextFrame();
+        rawImage = frame.image;
+        codec.dispose();
+      }
     } else if (drawLineArt != null) {
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder);
@@ -94,33 +161,37 @@ class FloodFillEngine {
     }
 
     final rgba = byteData.buffer.asUint8List();
-    final pixelCount = width * height;
-    final wallMask = Uint8List(pixelCount);
-    final inkRgba = Uint8List(rgba.length);
+    final req = _PrepareArtRequest(
+      rgba: rgba,
+      width: width,
+      height: height,
+      isSticker: isSticker,
+    );
+    final buffers = kIsWeb
+        ? _buildPreparedMaskBuffers(req)
+        : await compute(_buildPreparedMaskBuffers, req);
 
-    for (int i = 0; i < pixelCount; i++) {
-      final offset = i * 4;
-      final r = rgba[offset];
-      final g = rgba[offset + 1];
-      final b = rgba[offset + 2];
-      final lum = (r + g + b) ~/ 3;
-      // Treat warm/off-white paper backgrounds (lum >= 225) as fully transparent
-      // while preserving crisp dark line-art ink and smooth anti-aliased edges.
-      final inkAlpha = lum >= 225
-          ? 0
-          : ((225 - lum) * 255 ~/ 175).clamp(0, 255);
+    final outlineOverlay = await _decodeRgbaImage(buffers.inkRgba, width, height);
+    final stickerBaseImage = buffers.stickerRgba == null
+        ? null
+        : await _decodeRgbaImage(buffers.stickerRgba!, width, height);
 
-      inkRgba[offset] = 18;
-      inkRgba[offset + 1] = 18;
-      inkRgba[offset + 2] = 22;
-      inkRgba[offset + 3] = inkAlpha;
+    return PreparedPageArt(
+      width: width,
+      height: height,
+      outlineOverlay: outlineOverlay,
+      wallMask: buffers.wallMask,
+      regionIds: buffers.regionIds,
+      stickerBaseImage: stickerBaseImage,
+    );
+  }
 
-      wallMask[i] = lum <= 145 ? 1 : 0;
-    }
-
-    final regionIds = _computeConnectedRegions(wallMask, width, height);
-
-    final buffer = await ui.ImmutableBuffer.fromUint8List(inkRgba);
+  static Future<ui.Image> _decodeRgbaImage(
+    Uint8List rgba,
+    int width,
+    int height,
+  ) async {
+    final buffer = await ui.ImmutableBuffer.fromUint8List(rgba);
     final descriptor = ui.ImageDescriptor.raw(
       buffer,
       width: width,
@@ -129,18 +200,11 @@ class FloodFillEngine {
     );
     final codec = await descriptor.instantiateCodec();
     final frame = await codec.getNextFrame();
-    final outlineOverlay = frame.image;
+    final image = frame.image;
     codec.dispose();
     descriptor.dispose();
     buffer.dispose();
-
-    return PreparedPageArt(
-      width: width,
-      height: height,
-      outlineOverlay: outlineOverlay,
-      wallMask: wallMask,
-      regionIds: regionIds,
-    );
+    return image;
   }
 
   static Int32List _computeConnectedRegions(Uint8List wall, int w, int h) {
@@ -195,6 +259,68 @@ class FloodFillEngine {
     }
 
     return regionIds;
+  }
+
+  static _PrepareArtBuffers _buildPreparedMaskBuffers(_PrepareArtRequest req) {
+    final rgba = req.rgba;
+    final width = req.width;
+    final height = req.height;
+    final isSticker = req.isSticker;
+    final pixelCount = width * height;
+    final wallMask = Uint8List(pixelCount);
+    final inkRgba = Uint8List(rgba.length);
+    final stickerRgba = isSticker ? Uint8List(rgba.length) : null;
+
+    for (int i = 0; i < pixelCount; i++) {
+      final offset = i * 4;
+      final r = rgba[offset];
+      final g = rgba[offset + 1];
+      final b = rgba[offset + 2];
+      final a = rgba[offset + 3];
+
+      if (isSticker && a < 36) {
+        inkRgba[offset] = 18;
+        inkRgba[offset + 1] = 18;
+        inkRgba[offset + 2] = 22;
+        inkRgba[offset + 3] = 0;
+        wallMask[i] = 1;
+        stickerRgba![offset] = 255;
+        stickerRgba[offset + 1] = 255;
+        stickerRgba[offset + 2] = 255;
+        stickerRgba[offset + 3] = 0;
+        continue;
+      }
+
+      final lum = (r + g + b) ~/ 3;
+      var inkAlpha = lum >= 225
+          ? 0
+          : ((225 - lum) * 255 ~/ 175).clamp(0, 255);
+      if (isSticker && a < 255) {
+        inkAlpha = (inkAlpha * a ~/ 255).clamp(0, 255);
+      }
+
+      inkRgba[offset] = 18;
+      inkRgba[offset + 1] = 18;
+      inkRgba[offset + 2] = 22;
+      inkRgba[offset + 3] = inkAlpha;
+
+      if (stickerRgba != null) {
+        stickerRgba[offset] = 255;
+        stickerRgba[offset + 1] = 255;
+        stickerRgba[offset + 2] = 255;
+        stickerRgba[offset + 3] = a >= 180 ? 255 : a;
+      }
+
+      wallMask[i] = lum <= 145 ? 1 : 0;
+    }
+
+    final regionIds = _computeConnectedRegions(wallMask, width, height);
+    return _PrepareArtBuffers(
+      wallMask: wallMask,
+      regionIds: regionIds,
+      inkRgba: inkRgba,
+      stickerRgba: stickerRgba,
+    );
   }
 
   /// Synchronously returns a cached or freshly rasterized 1px-dilated region mask.
@@ -352,4 +478,32 @@ class FloodFillEngine {
     }
     return null;
   }
+}
+
+class _PrepareArtRequest {
+  const _PrepareArtRequest({
+    required this.rgba,
+    required this.width,
+    required this.height,
+    required this.isSticker,
+  });
+
+  final Uint8List rgba;
+  final int width;
+  final int height;
+  final bool isSticker;
+}
+
+class _PrepareArtBuffers {
+  const _PrepareArtBuffers({
+    required this.wallMask,
+    required this.regionIds,
+    required this.inkRgba,
+    required this.stickerRgba,
+  });
+
+  final Uint8List wallMask;
+  final Int32List regionIds;
+  final Uint8List inkRgba;
+  final Uint8List? stickerRgba;
 }

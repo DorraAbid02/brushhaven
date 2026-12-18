@@ -8,7 +8,39 @@ import '../workspace/story_inspo_sheet.dart';
 
 typedef _PaintDrop = ({Color color, String name});
 
-enum _SourceBank { primaries, myColors, activeKit }
+enum _SourceBank { studio, myColors, activeKit }
+
+enum _MixHueCategory {
+  all('All Hues'),
+  primaries('Primaries'),
+  reds('Reds'),
+  oranges('Oranges'),
+  yellows('Yellows'),
+  greens('Greens'),
+  blues('Blues'),
+  purples('Purples'),
+  pinks('Pinks'),
+  earths('Earths'),
+  skin('Skin'),
+  neutrals('Neutrals');
+
+  const _MixHueCategory(this.label);
+  final String label;
+}
+
+class _MixToneGroup {
+  const _MixToneGroup({
+    required this.category,
+    required this.title,
+    required this.undertoneHint,
+    required this.swatches,
+  });
+
+  final _MixHueCategory category;
+  final String title;
+  final String undertoneHint;
+  final List<AppSwatch> swatches;
+}
 
 class _PaintIngredient {
   _PaintIngredient({
@@ -113,14 +145,12 @@ Color _rybToRgb(double r, double y, double b) {
   return Color.fromARGB(255, outR, outG, outB);
 }
 
-// Also keep linear-weighted helper blended slightly for smooth brightness behavior
 Color _studioPigmentBlend(List<_PaintIngredient> ingredients) {
   if (ingredients.isEmpty) return Colors.white;
   if (ingredients.length == 1) return ingredients.first.color;
   final rybMix = mixPigmentIngredients([
     for (final ing in ingredients) (color: ing.color, count: ing.count),
   ]);
-  // Preserve luminance naturally when mixing black/white or pastel tints
   double totalW = 0;
   double lumR = 0;
   double lumG = 0;
@@ -161,15 +191,286 @@ class ArtistMixingPaletteView extends StatefulWidget {
 }
 
 class _ArtistMixingPaletteViewState extends State<ArtistMixingPaletteView> {
-  static const List<AppSwatch> _primaryPaints = [
-    AppSwatch.solid(name: 'White', color: Color(0xFFFFFFFF)),
-    AppSwatch.solid(name: 'Lemon', color: Color(0xFFFFEA00)),
-    AppSwatch.solid(name: 'Cadmium', color: Color(0xFFFF3B30)),
-    AppSwatch.solid(name: 'Magenta', color: Color(0xFFE60067)),
-    AppSwatch.solid(name: 'Ultramarine', color: Color(0xFF1D4ED8)),
-    AppSwatch.solid(name: 'Cyan', color: Color(0xFF00B4D8)),
-    AppSwatch.solid(name: 'Sienna', color: Color(0xFF8D4B28)),
-    AppSwatch.solid(name: 'Black', color: Color(0xFF141418)),
+  static const List<_MixToneGroup> _studioToneGroups = [
+    _MixToneGroup(
+      category: _MixHueCategory.primaries,
+      title: 'Core Studio Primaries',
+      undertoneHint: 'Pure base pigments + warm/cool mixing anchors',
+      swatches: [
+        AppSwatch.solid(name: 'White', color: Color(0xFFFFFFFF)),
+        AppSwatch.solid(name: 'Lemon', color: Color(0xFFFFEA00)),
+        AppSwatch.solid(name: 'Cadmium', color: Color(0xFFFF3B30)),
+        AppSwatch.solid(name: 'Magenta', color: Color(0xFFE60067)),
+        AppSwatch.solid(name: 'Ultramarine', color: Color(0xFF1D4ED8)),
+        AppSwatch.solid(name: 'Cyan', color: Color(0xFF00B4D8)),
+        AppSwatch.solid(name: 'Sienna', color: Color(0xFF8D4B28)),
+        AppSwatch.solid(name: 'Black', color: Color(0xFF141418)),
+        AppSwatch.solid(name: 'Warm Yellow', color: Color(0xFFFFB703)),
+        AppSwatch.solid(name: 'Alizarin', color: Color(0xFFB91C1C)),
+        AppSwatch.solid(name: 'Phthalo Blue', color: Color(0xFF0369A1)),
+        AppSwatch.solid(name: 'Viridian', color: Color(0xFF059669)),
+      ],
+    ),
+    _MixToneGroup(
+      category: _MixHueCategory.reds,
+      title: 'Reds • Warm Scarlet & Coral',
+      undertoneHint: 'Orange-red & sunlit coral undertones',
+      swatches: [
+        AppSwatch.solid(name: 'Peach Blush', color: Color(0xFFFFD6D1)),
+        AppSwatch.solid(name: 'Soft Coral', color: Color(0xFFFF9B8F)),
+        AppSwatch.solid(name: 'Coral Flame', color: Color(0xFFFF595E)),
+        AppSwatch.solid(name: 'Vermilion', color: Color(0xFFEF4444)),
+        AppSwatch.solid(name: 'Brick Rust', color: Color(0xFFB93829)),
+        AppSwatch.solid(name: 'Deep Chili', color: Color(0xFF7F1D1D)),
+      ],
+    ),
+    _MixToneGroup(
+      category: _MixHueCategory.reds,
+      title: 'Reds • Cool Crimson & Berry',
+      undertoneHint: 'Blue-red, ruby & burgundy undertones',
+      swatches: [
+        AppSwatch.solid(name: 'Rose Mist', color: Color(0xFFFFE0E6)),
+        AppSwatch.solid(name: 'Watermelon', color: Color(0xFFFB7185)),
+        AppSwatch.solid(name: 'Crimson', color: Color(0xFFE11D48)),
+        AppSwatch.solid(name: 'Ruby Velvet', color: Color(0xFFBE123C)),
+        AppSwatch.solid(name: 'Cranberry', color: Color(0xFF881337)),
+        AppSwatch.solid(name: 'Oxblood', color: Color(0xFF4C0519)),
+      ],
+    ),
+    _MixToneGroup(
+      category: _MixHueCategory.oranges,
+      title: 'Oranges • Apricot & Tangerine',
+      undertoneHint: 'Warm citrus, nectar & sunlit peach tones',
+      swatches: [
+        AppSwatch.solid(name: 'Cream Peach', color: Color(0xFFFFEDD5)),
+        AppSwatch.solid(name: 'Soft Apricot', color: Color(0xFFFDBA74)),
+        AppSwatch.solid(name: 'Mango', color: Color(0xFFFB923C)),
+        AppSwatch.solid(name: 'Tangerine', color: Color(0xFFF97316)),
+        AppSwatch.solid(name: 'Burnt Orange', color: Color(0xFFEA580C)),
+        AppSwatch.solid(name: 'Spiced Clay', color: Color(0xFF9A3412)),
+      ],
+    ),
+    _MixToneGroup(
+      category: _MixHueCategory.oranges,
+      title: 'Oranges • Copper & Terracotta',
+      undertoneHint: 'Muted earthy & toasted terracotta undertones',
+      swatches: [
+        AppSwatch.solid(name: 'Bisque', color: Color(0xFFFDE6D8)),
+        AppSwatch.solid(name: 'Desert Rose', color: Color(0xFFE09F7D)),
+        AppSwatch.solid(name: 'Terracotta', color: Color(0xFFC85A32)),
+        AppSwatch.solid(name: 'Copper', color: Color(0xFFB45309)),
+        AppSwatch.solid(name: 'Cinnamon', color: Color(0xFF8C3B2B)),
+        AppSwatch.solid(name: 'Mahogany', color: Color(0xFF5C2018)),
+      ],
+    ),
+    _MixToneGroup(
+      category: _MixHueCategory.yellows,
+      title: 'Yellows • Cool Lemon & Citron',
+      undertoneHint: 'Crisp green-undertone yellows',
+      swatches: [
+        AppSwatch.solid(name: 'Ice Lemon', color: Color(0xFFFEFCE8)),
+        AppSwatch.solid(name: 'Pastel Canary', color: Color(0xFFFEF08A)),
+        AppSwatch.solid(name: 'Bright Lemon', color: Color(0xFFFDE047)),
+        AppSwatch.solid(name: 'Citron', color: Color(0xFFD9F99D)),
+        AppSwatch.solid(name: 'Chartreuse', color: Color(0xFFAACC00)),
+        AppSwatch.solid(name: 'Olive Gold', color: Color(0xFF84A92C)),
+      ],
+    ),
+    _MixToneGroup(
+      category: _MixHueCategory.yellows,
+      title: 'Yellows • Warm Butter & Ochre',
+      undertoneHint: 'Golden-amber & warm ochre undertones',
+      swatches: [
+        AppSwatch.solid(name: 'Vanilla Butter', color: Color(0xFFFFFBEB)),
+        AppSwatch.solid(name: 'Daffodil', color: Color(0xFFFDE68A)),
+        AppSwatch.solid(name: 'Sunflower', color: Color(0xFFFACC15)),
+        AppSwatch.solid(name: 'Marigold', color: Color(0xFFF59E0B)),
+        AppSwatch.solid(name: 'Yellow Ochre', color: Color(0xFFD97706)),
+        AppSwatch.solid(name: 'Antique Brass', color: Color(0xFF92400E)),
+      ],
+    ),
+    _MixToneGroup(
+      category: _MixHueCategory.greens,
+      title: 'Greens • Warm Sage & Olive',
+      undertoneHint: 'Yellow-undertone botanical & woodland greens',
+      swatches: [
+        AppSwatch.solid(name: 'Lichen Mist', color: Color(0xFFECFCCB)),
+        AppSwatch.solid(name: 'Pistachio', color: Color(0xFFBEF264)),
+        AppSwatch.solid(name: 'Meadow Lime', color: Color(0xFF84CC16)),
+        AppSwatch.solid(name: 'Sage Olive', color: Color(0xFF65A30D)),
+        AppSwatch.solid(name: 'Moss Green', color: Color(0xFF4D7C0F)),
+        AppSwatch.solid(name: 'Deep Olive', color: Color(0xFF365314)),
+      ],
+    ),
+    _MixToneGroup(
+      category: _MixHueCategory.greens,
+      title: 'Greens • Cool Mint & Emerald',
+      undertoneHint: 'Blue-undertone mint, jade & pine shades',
+      swatches: [
+        AppSwatch.solid(name: 'Mint Ice', color: Color(0xFFECFDF5)),
+        AppSwatch.solid(name: 'Soft Mint', color: Color(0xFFA7F3D0)),
+        AppSwatch.solid(name: 'Seafoam Jade', color: Color(0xFF34D399)),
+        AppSwatch.solid(name: 'Emerald', color: Color(0xFF10B981)),
+        AppSwatch.solid(name: 'Forest Jade', color: Color(0xFF047857)),
+        AppSwatch.solid(name: 'Evergreen', color: Color(0xFF064E3B)),
+      ],
+    ),
+    _MixToneGroup(
+      category: _MixHueCategory.blues,
+      title: 'Blues • Aqua & Turquoise',
+      undertoneHint: 'Green-undertone coastal & lagoon blues',
+      swatches: [
+        AppSwatch.solid(name: 'Glacier Mist', color: Color(0xFFECFEFF)),
+        AppSwatch.solid(name: 'Ice Aqua', color: Color(0xFFA5F3FC)),
+        AppSwatch.solid(name: 'Turquoise', color: Color(0xFF22D3EE)),
+        AppSwatch.solid(name: 'Lagoon Teal', color: Color(0xFF06B6D4)),
+        AppSwatch.solid(name: 'Peacock Teal', color: Color(0xFF0D9488)),
+        AppSwatch.solid(name: 'Deep Reef', color: Color(0xFF134E4A)),
+      ],
+    ),
+    _MixToneGroup(
+      category: _MixHueCategory.blues,
+      title: 'Blues • Sky, Cobalt & Navy',
+      undertoneHint: 'Pure & violet-undertone sky to midnight blues',
+      swatches: [
+        AppSwatch.solid(name: 'Baby Sky', color: Color(0xFFE0F2FE)),
+        AppSwatch.solid(name: 'Powder Blue', color: Color(0xFF93C5FD)),
+        AppSwatch.solid(name: 'Cerulean', color: Color(0xFF38BDF8)),
+        AppSwatch.solid(name: 'Royal Cobalt', color: Color(0xFF2563EB)),
+        AppSwatch.solid(name: 'Indigo', color: Color(0xFF1E3A8A)),
+        AppSwatch.solid(name: 'Midnight Navy', color: Color(0xFF0F172A)),
+      ],
+    ),
+    _MixToneGroup(
+      category: _MixHueCategory.blues,
+      title: 'Blues • Muted Denim & Slate',
+      undertoneHint: 'Desaturated smoky & dusty slate blues',
+      swatches: [
+        AppSwatch.solid(name: 'Cloud Blue', color: Color(0xFFF1F5F9)),
+        AppSwatch.solid(name: 'Periwinkle Mist', color: Color(0xFFBFDBFE)),
+        AppSwatch.solid(name: 'Chambray', color: Color(0xFF64748B)),
+        AppSwatch.solid(name: 'Denim', color: Color(0xFF3E5C76)),
+        AppSwatch.solid(name: 'Storm Slate', color: Color(0xFF334155)),
+        AppSwatch.solid(name: 'Charcoal Ink', color: Color(0xFF1E293B)),
+      ],
+    ),
+    _MixToneGroup(
+      category: _MixHueCategory.purples,
+      title: 'Purples • Cool Lavender & Iris',
+      undertoneHint: 'Blue-violet & dreamy pastel lavender tones',
+      swatches: [
+        AppSwatch.solid(name: 'Moon Mist', color: Color(0xFFF5F3FF)),
+        AppSwatch.solid(name: 'Soft Lavender', color: Color(0xFFDDD6FE)),
+        AppSwatch.solid(name: 'Periwinkle', color: Color(0xFFA78BFA)),
+        AppSwatch.solid(name: 'Iris Violet', color: Color(0xFF7C3AED)),
+        AppSwatch.solid(name: 'Deep Amethyst', color: Color(0xFF5B21B6)),
+        AppSwatch.solid(name: 'Astral Indigo', color: Color(0xFF2E1065)),
+      ],
+    ),
+    _MixToneGroup(
+      category: _MixHueCategory.purples,
+      title: 'Purples • Warm Orchid & Plum',
+      undertoneHint: 'Red-violet, lilac & berry-plum undertones',
+      swatches: [
+        AppSwatch.solid(name: 'Lilac Dew', color: Color(0xFFFAF5FF)),
+        AppSwatch.solid(name: 'Orchid Tint', color: Color(0xFFE9D5FF)),
+        AppSwatch.solid(name: 'Orchid Pop', color: Color(0xFFC084FC)),
+        AppSwatch.solid(name: 'Mulberry', color: Color(0xFF9333EA)),
+        AppSwatch.solid(name: 'Royal Plum', color: Color(0xFF6B21A8)),
+        AppSwatch.solid(name: 'Aubergine', color: Color(0xFF3B0764)),
+      ],
+    ),
+    _MixToneGroup(
+      category: _MixHueCategory.pinks,
+      title: 'Pinks • Warm Blush & Rose',
+      undertoneHint: 'Peach-pink, sakura & dusty rose tones',
+      swatches: [
+        AppSwatch.solid(name: 'Pearl Petal', color: Color(0xFFFFF1F2)),
+        AppSwatch.solid(name: 'Ballet Blush', color: Color(0xFFFFCBD4)),
+        AppSwatch.solid(name: 'Salmon Pink', color: Color(0xFFFF8FA3)),
+        AppSwatch.solid(name: 'Garden Rose', color: Color(0xFFF43F5E)),
+        AppSwatch.solid(name: 'Muted Mauve', color: Color(0xFFB56576)),
+        AppSwatch.solid(name: 'Deep Rosewood', color: Color(0xFF6D2E46)),
+      ],
+    ),
+    _MixToneGroup(
+      category: _MixHueCategory.pinks,
+      title: 'Pinks • Cool Berry & Fuchsia',
+      undertoneHint: 'Blue-pink, bubblegum & electric fuchsia',
+      swatches: [
+        AppSwatch.solid(name: 'Cotton Candy', color: Color(0xFFFDF2F8)),
+        AppSwatch.solid(name: 'Sakura Silk', color: Color(0xFFFBCFE8)),
+        AppSwatch.solid(name: 'Bubblegum', color: Color(0xFFF472B6)),
+        AppSwatch.solid(name: 'Hot Fuchsia', color: Color(0xFFEC4899)),
+        AppSwatch.solid(name: 'Berry Wine', color: Color(0xFFBE185D)),
+        AppSwatch.solid(name: 'Plum Noir', color: Color(0xFF500724)),
+      ],
+    ),
+    _MixToneGroup(
+      category: _MixHueCategory.earths,
+      title: 'Earths • Warm Sand & Caramel',
+      undertoneHint: 'Golden, ochre & warm roasted wood tones',
+      swatches: [
+        AppSwatch.solid(name: 'Oat Cream', color: Color(0xFFFAF3E8)),
+        AppSwatch.solid(name: 'Warm Sand', color: Color(0xFFEDD5B1)),
+        AppSwatch.solid(name: 'Camel', color: Color(0xFFD4A373)),
+        AppSwatch.solid(name: 'Raw Sienna', color: Color(0xFFB07D3C)),
+        AppSwatch.solid(name: 'Chestnut', color: Color(0xFF7F4F24)),
+        AppSwatch.solid(name: 'Espresso', color: Color(0xFF3D2314)),
+      ],
+    ),
+    _MixToneGroup(
+      category: _MixHueCategory.earths,
+      title: 'Earths • Cool Taupe & Umber',
+      undertoneHint: 'Neutral mushroom, driftwood & cool bark tones',
+      swatches: [
+        AppSwatch.solid(name: 'Linen Chalk', color: Color(0xFFF5F2EB)),
+        AppSwatch.solid(name: 'Warm Greige', color: Color(0xFFD6CCC2)),
+        AppSwatch.solid(name: 'Mushroom', color: Color(0xFFB0A396)),
+        AppSwatch.solid(name: 'Driftwood', color: Color(0xFF8A7968)),
+        AppSwatch.solid(name: 'Sepia Umber', color: Color(0xFF5E503F)),
+        AppSwatch.solid(name: 'Dark Bark', color: Color(0xFF2B2118)),
+      ],
+    ),
+    _MixToneGroup(
+      category: _MixHueCategory.skin,
+      title: 'Skin • Cool & Rosy Undertones',
+      undertoneHint: 'Porcelain pink to cool espresso skin shades',
+      swatches: [
+        AppSwatch.solid(name: 'Alabaster', color: Color(0xFFFFF4F0)),
+        AppSwatch.solid(name: 'Porcelain Rose', color: Color(0xFFFDE2DC)),
+        AppSwatch.solid(name: 'Rosy Beige', color: Color(0xFFE8B4A2)),
+        AppSwatch.solid(name: 'Muted Sienna', color: Color(0xFFBA826B)),
+        AppSwatch.solid(name: 'Cool Cocoa', color: Color(0xFF6F463B)),
+        AppSwatch.solid(name: 'Deep Cocoa', color: Color(0xFF3A201A)),
+      ],
+    ),
+    _MixToneGroup(
+      category: _MixHueCategory.skin,
+      title: 'Skin • Warm Golden & Olive Undertones',
+      undertoneHint: 'Ivory peach, golden olive & warm ebony shades',
+      swatches: [
+        AppSwatch.solid(name: 'Warm Ivory', color: Color(0xFFFFF0E0)),
+        AppSwatch.solid(name: 'Warm Peach', color: Color(0xFFF3C6A5)),
+        AppSwatch.solid(name: 'Golden Olive', color: Color(0xFFE0B28D)),
+        AppSwatch.solid(name: 'Caramel Tan', color: Color(0xFFC9936B)),
+        AppSwatch.solid(name: 'Warm Bronze', color: Color(0xFF9C6644)),
+        AppSwatch.solid(name: 'Ebony Velvet', color: Color(0xFF2D160B)),
+      ],
+    ),
+    _MixToneGroup(
+      category: _MixHueCategory.neutrals,
+      title: 'Neutrals • Grays, Ink & Metallics',
+      undertoneHint: 'Highlights, shadows, stone grays & metallic tones',
+      swatches: [
+        AppSwatch.solid(name: 'Pure White', color: Color(0xFFFFFFFF)),
+        AppSwatch.solid(name: 'Silver Mist', color: Color(0xFFE2E8F0)),
+        AppSwatch.solid(name: 'Cool Pewter', color: Color(0xFF94A3B8)),
+        AppSwatch.solid(name: 'Slate Gray', color: Color(0xFF475569)),
+        AppSwatch.solid(name: 'Champagne Gold', color: Color(0xFFFFD166)),
+        AppSwatch.solid(name: 'Rose Gold', color: Color(0xFFE5989B)),
+      ],
+    ),
   ];
 
   static const List<Offset> _anchorSlots = [
@@ -181,7 +482,8 @@ class _ArtistMixingPaletteViewState extends State<ArtistMixingPaletteView> {
     Offset(0.50, 0.32),
   ];
 
-  _SourceBank _bank = _SourceBank.primaries;
+  _SourceBank _bank = _SourceBank.studio;
+  _MixHueCategory _hueCategory = _MixHueCategory.all;
   final List<_PaintIngredient> _ingredients = [];
   final List<Offset> _swirlPoints = [];
   double _mixProgress = 0.0;
@@ -214,7 +516,6 @@ class _ArtistMixingPaletteViewState extends State<ArtistMixingPaletteView> {
       if (_ingredients.length == 1) {
         _mixProgress = 1.0;
       } else {
-        // Fresh paint drop swirls back slightly so the user can finger-mix it in!
         _mixProgress = (_mixProgress * 0.45).clamp(0.0, 0.45);
       }
     });
@@ -322,7 +623,6 @@ class _ArtistMixingPaletteViewState extends State<ArtistMixingPaletteView> {
     ctrl.triggerHaptic();
 
     if (choice.continuePalette) {
-      // Clear the mixing dish so the user can keep mixing the next color into the SAME palette!
       setState(() {
         _ingredients.clear();
         _swirlPoints.clear();
@@ -355,9 +655,16 @@ class _ArtistMixingPaletteViewState extends State<ArtistMixingPaletteView> {
     }
   }
 
-  List<AppSwatch> get _activeSourceList {
+  List<_MixToneGroup> get _visibleStudioGroups {
+    if (_hueCategory == _MixHueCategory.all) return _studioToneGroups;
+    return _studioToneGroups
+        .where((g) => g.category == _hueCategory)
+        .toList(growable: false);
+  }
+
+  List<AppSwatch> get _flatCustomOrKitList {
     return switch (_bank) {
-      _SourceBank.primaries => _primaryPaints,
+      _SourceBank.studio => const [],
       _SourceBank.myColors => widget.controller.customSwatches,
       _SourceBank.activeKit => widget.controller.activePalette.swatches
           .where((s) => s.kind == SwatchKind.solid)
@@ -365,12 +672,122 @@ class _ArtistMixingPaletteViewState extends State<ArtistMixingPaletteView> {
     };
   }
 
+  Widget _buildPaintTile({
+    required AppSwatch swatch,
+    required int index,
+    required ArtDeskColors colors,
+    bool preservePrimaryKey = false,
+  }) {
+    final c = swatch.representativeColor;
+    final dropData = (color: c, name: swatch.name);
+    final countInDish = _ingredients
+        .where((i) => i.color.toARGB32() == c.toARGB32())
+        .fold<int>(0, (sum, i) => sum + i.count);
+
+    final paintCircle = Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: c,
+        border: Border.all(
+          color: c.computeLuminance() > 0.85 ? colors.border : Colors.white,
+          width: 2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.14),
+            blurRadius: 4,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: countInDish > 0
+          ? Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 4,
+                  vertical: 1,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.68),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '×$countInDish',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            )
+          : null,
+    );
+
+    // LongPressDraggable lets users scroll horizontally/vertically freely without gesture stealing,
+    // while tapping drops immediately and long-pressing drags into the mixing dish!
+    return LongPressDraggable<_PaintDrop>(
+      data: dropData,
+      delay: const Duration(milliseconds: 140),
+      feedback: Material(
+        color: Colors.transparent,
+        child: Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: c,
+            border: Border.all(color: Colors.white, width: 2.5),
+            boxShadow: [
+              BoxShadow(
+                color: c.withValues(alpha: 0.5),
+                blurRadius: 12,
+              ),
+            ],
+          ),
+        ),
+      ),
+      childWhenDragging: Opacity(
+        opacity: 0.38,
+        child: paintCircle,
+      ),
+      child: GestureDetector(
+        key: preservePrimaryKey
+            ? ValueKey('mix_source_${swatch.name}_$index')
+            : null,
+        onTap: () => _addDrop(c, swatch.name),
+        child: SizedBox(
+          width: 50,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              paintCircle,
+              const SizedBox(height: 3),
+              Text(
+                swatch.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w600,
+                  color: colors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = widget.colors;
     final ctrl = widget.controller;
     final storyChapter = StoriesData.chapterForPageId(ctrl.currentPage.id);
-    final sourceItems = _activeSourceList;
     final blendedColor = _studioPigmentBlend(_ingredients);
     final hasMix = _ingredients.isNotEmpty;
     final isBlendedEnough = _ingredients.length == 1 || _mixProgress >= 0.35;
@@ -379,7 +796,7 @@ class _ArtistMixingPaletteViewState extends State<ArtistMixingPaletteView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // 1. Source Bank Selector + "+ Pick" Wheel Button
+        // 1. Source Bank Selector + Inspo + Pick
         Row(
           children: [
             Expanded(
@@ -388,7 +805,7 @@ class _ArtistMixingPaletteViewState extends State<ArtistMixingPaletteView> {
                 child: Row(
                   children: [
                     for (final entry in const [
-                      (_SourceBank.primaries, 'Primaries'),
+                      (_SourceBank.studio, 'Color Studio'),
                       (_SourceBank.myColors, 'My Colors'),
                       (_SourceBank.activeKit, 'Kit Colors'),
                     ])
@@ -487,128 +904,7 @@ class _ArtistMixingPaletteViewState extends State<ArtistMixingPaletteView> {
         ),
         const SizedBox(height: 8),
 
-        // 2. Draggable Paint Tubes Row
-        SizedBox(
-          height: 56,
-          child: sourceItems.isEmpty
-              ? Center(
-                  child: Text(
-                    'No solid colors in this kit — switch to Primaries or tap Pick',
-                    style: TextStyle(fontSize: 11, color: colors.textSecondary),
-                  ),
-                )
-              : ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: sourceItems.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 10),
-                  itemBuilder: (_, idx) {
-                    final sw = sourceItems[idx];
-                    final c = sw.representativeColor;
-                    final dropData = (color: c, name: sw.name);
-                    final countInDish = _ingredients
-                        .where((i) => i.color.toARGB32() == c.toARGB32())
-                        .fold<int>(0, (sum, i) => sum + i.count);
-
-                    final paintCircle = Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: c,
-                        border: Border.all(
-                          color: c.computeLuminance() > 0.85
-                              ? colors.border
-                              : Colors.white,
-                          width: 2,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.16),
-                            blurRadius: 4,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: countInDish > 0
-                          ? Center(
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 1,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.68),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Text(
-                                  '×$countInDish',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
-                            )
-                          : null,
-                    );
-
-                    return Draggable<_PaintDrop>(
-                      data: dropData,
-                      feedback: Material(
-                        color: Colors.transparent,
-                        child: Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: c,
-                            border: Border.all(color: Colors.white, width: 2.5),
-                            boxShadow: [
-                              BoxShadow(
-                                color: c.withValues(alpha: 0.5),
-                                blurRadius: 12,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      childWhenDragging: Opacity(
-                        opacity: 0.38,
-                        child: paintCircle,
-                      ),
-                      child: GestureDetector(
-                        key: ValueKey('mix_source_${sw.name}_$idx'),
-                        onTap: () => _addDrop(c, sw.name),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            paintCircle,
-                            const SizedBox(height: 3),
-                            SizedBox(
-                              width: 46,
-                              child: Text(
-                                sw.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: colors.textSecondary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
-        ),
-        const SizedBox(height: 8),
-
-        // 3. Interactive Ceramic Mixing Dish (DragTarget + Finger Swirl)
+        // 2. Interactive Ceramic Mixing Dish (at top so you can drop & mix while browsing all hue groups below!)
         DragTarget<_PaintDrop>(
           key: const ValueKey('mix_dish_drag_target'),
           onWillAcceptWithDetails: (_) {
@@ -624,7 +920,7 @@ class _ArtistMixingPaletteViewState extends State<ArtistMixingPaletteView> {
             final highlighted =
                 _isDraggingOverDish || candidateData.isNotEmpty;
             return Container(
-              height: 132,
+              height: 122,
               decoration: BoxDecoration(
                 color: colors.isDark
                     ? const Color(0xFF1D1D24)
@@ -689,16 +985,16 @@ class _ArtistMixingPaletteViewState extends State<ArtistMixingPaletteView> {
                                 children: [
                                   Icon(
                                     Icons.water_drop_outlined,
-                                    size: 28,
+                                    size: 26,
                                     color: colors.textSecondary
                                         .withValues(alpha: 0.65),
                                   ),
-                                  const SizedBox(height: 6),
+                                  const SizedBox(height: 5),
                                   Text(
-                                    'Drag colors here (drop again to add ×2, ×3)\nthen swirl with your finger to mix!',
+                                    'Tap (or hold & drag) any color below to add drops,\nthen swirl your finger here to mix!',
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
-                                      fontSize: 11.5,
+                                      fontSize: 11,
                                       fontWeight: FontWeight.w600,
                                       color: colors.textSecondary,
                                       height: 1.35,
@@ -726,7 +1022,7 @@ class _ArtistMixingPaletteViewState extends State<ArtistMixingPaletteView> {
                               ),
                               child: Text(
                                 _ingredients.length == 1
-                                    ? 'Drop another color to mix'
+                                    ? 'Tap another color to mix'
                                     : (_mixProgress >= 0.96
                                         ? 'Blended! (${_toHex(blendedColor)})'
                                         : 'Swirl finger to mix • $mixPct%'),
@@ -816,7 +1112,7 @@ class _ArtistMixingPaletteViewState extends State<ArtistMixingPaletteView> {
           },
         ),
 
-        // 4. Dropped Ingredient Count Pills (drag again or tap + / -)
+        // 3. Dropped Ingredient Pills + Result Card
         if (hasMix) ...[
           const SizedBox(height: 8),
           Wrap(
@@ -878,9 +1174,7 @@ class _ArtistMixingPaletteViewState extends State<ArtistMixingPaletteView> {
                 ),
             ],
           ),
-          const SizedBox(height: 10),
-
-          // 5. Result Card & "Add to Palette" CTA
+          const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
@@ -890,13 +1184,24 @@ class _ArtistMixingPaletteViewState extends State<ArtistMixingPaletteView> {
             ),
             child: Row(
               children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: blendedColor,
-                    border: Border.all(color: colors.accent, width: 2),
+                GestureDetector(
+                  onTap: () {
+                    ctrl.selectSwatch(
+                      AppSwatch.solid(
+                        name: 'Mix ${_toHex(blendedColor)}',
+                        color: blendedColor,
+                      ),
+                    );
+                    ctrl.triggerHaptic();
+                  },
+                  child: Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: blendedColor,
+                      border: Border.all(color: colors.accent, width: 2),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -953,8 +1258,124 @@ class _ArtistMixingPaletteViewState extends State<ArtistMixingPaletteView> {
           ),
         ],
 
-        // 6. Live Active Palette Preview Strip
         const SizedBox(height: 10),
+
+        // 4. Easy-Scroll Grouped Color Studio (Categories, Hues, Tones & Undertones)
+        if (_bank == _SourceBank.studio) ...[
+          SizedBox(
+            height: 34,
+            child: ListView.separated(
+              key: const ValueKey('mix_hue_category_bar'),
+              scrollDirection: Axis.horizontal,
+              itemCount: _MixHueCategory.values.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 6),
+              itemBuilder: (_, idx) {
+                final cat = _MixHueCategory.values[idx];
+                final selected = _hueCategory == cat;
+                return ChoiceChip(
+                  key: ValueKey('mix_hue_chip_${cat.name}'),
+                  label: Text(cat.label),
+                  selected: selected,
+                  showCheckmark: false,
+                  visualDensity: VisualDensity.compact,
+                  selectedColor: colors.accent.withValues(alpha: 0.16),
+                  backgroundColor: colors.surfaceMuted,
+                  side: BorderSide(
+                    color: selected ? colors.accent : colors.border,
+                  ),
+                  labelStyle: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: selected ? colors.accent : colors.textSecondary,
+                  ),
+                  onSelected: (_) => setState(() => _hueCategory = cat),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 8),
+          for (final group in _visibleStudioGroups)
+            Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+              decoration: BoxDecoration(
+                color: colors.surfaceMuted,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: colors.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    group.title,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                  Text(
+                    group.undertoneHint,
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (int i = 0; i < group.swatches.length; i++)
+                        _buildPaintTile(
+                          swatch: group.swatches[i],
+                          index: i,
+                          colors: colors,
+                          preservePrimaryKey:
+                              group.category == _MixHueCategory.primaries,
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+        ] else ...[
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: colors.surfaceMuted,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: colors.border),
+            ),
+            child: _flatCustomOrKitList.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Text(
+                      'No solid colors here yet — switch to Color Studio or tap Pick',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  )
+                : Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (int i = 0; i < _flatCustomOrKitList.length; i++)
+                        _buildPaintTile(
+                          swatch: _flatCustomOrKitList[i],
+                          index: i,
+                          colors: colors,
+                        ),
+                    ],
+                  ),
+          ),
+        ],
+
+        // 5. Live Active Palette Preview Strip
+        const SizedBox(height: 6),
         Row(
           children: [
             Expanded(
@@ -1027,7 +1448,6 @@ class _MixingDishPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final center = size.center(Offset.zero);
 
-    // Subtle ceramic well rings
     final wellPaint = Paint()
       ..color = (isDark ? Colors.white : Colors.black).withValues(alpha: 0.04)
       ..style = PaintingStyle.stroke
@@ -1043,7 +1463,6 @@ class _MixingDishPainter extends CustomPainter {
 
     if (ingredients.isEmpty) return;
 
-    // 1. Central blended pool growing with mixProgress
     if (mixProgress > 0.08) {
       final poolR = math.min(size.width, size.height) *
           (0.22 + 0.24 * mixProgress);
@@ -1055,7 +1474,6 @@ class _MixingDishPainter extends CustomPainter {
       canvas.drawCircle(center, poolR, poolPaint);
     }
 
-    // 2. Individual paint dollops fading/merging toward center as mixProgress increases
     if (mixProgress < 0.98) {
       final unmixedOpacity = (1.0 - mixProgress * 0.88).clamp(0.0, 1.0);
       for (final ing in ingredients) {
@@ -1071,7 +1489,6 @@ class _MixingDishPainter extends CustomPainter {
               .withValues(alpha: unmixedOpacity);
         canvas.drawCircle(pos, radius, paint);
 
-        // Specular highlight
         canvas.drawCircle(
           pos.translate(-radius * 0.28, -radius * 0.28),
           radius * 0.22,
@@ -1080,7 +1497,6 @@ class _MixingDishPainter extends CustomPainter {
       }
     }
 
-    // 3. Finger-swirl marbled paint ribbons
     if (swirlPoints.length >= 2 && mixProgress < 0.98) {
       for (int i = 1; i < swirlPoints.length; i++) {
         final p1 = Offset(

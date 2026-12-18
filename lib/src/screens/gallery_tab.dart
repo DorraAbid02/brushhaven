@@ -2,9 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import '../data/coloring_pages.dart';
 import '../engine/app_state_controller.dart';
 import '../engine/canvas_controller.dart';
+import '../l10n/app_strings.dart';
 import '../models/app_models.dart';
 import '../theme/app_theme.dart';
 import '../theme/seasonal_atmosphere.dart';
+import '../utils/platform_storage.dart';
 import '../widgets/gallery/artwork_grid_card.dart';
 import '../widgets/saved_artwork_image.dart';
 import '../widgets/workspace/atelier_header_bar.dart';
@@ -18,6 +20,8 @@ class GalleryTab extends StatefulWidget {
     required this.onOpenPageInStudio,
     this.canvasController,
     this.onOpenAccount,
+    this.onSwitchToStore,
+    this.scrollController,
   });
 
   final AppStateController appState;
@@ -26,14 +30,16 @@ class GalleryTab extends StatefulWidget {
   final ColoringCanvasController? canvasController;
   final ValueChanged<int> onOpenPageInStudio;
   final VoidCallback? onOpenAccount;
+  final VoidCallback? onSwitchToStore;
+  final ScrollController? scrollController;
 
   @override
   State<GalleryTab> createState() => _GalleryTabState();
 }
 
 class _GalleryTabState extends State<GalleryTab> {
-  bool _showCatalog = true;
-  ColoringPageCategory? _selectedCategory;
+  bool _showMyLibrary = true;
+  String _libraryFilter = 'all'; // 'all', 'purchased', 'bookmarked'
   String _savedFilter = 'all';
 
   Future<void> _confirmDelete(
@@ -45,30 +51,78 @@ class _GalleryTabState extends State<GalleryTab> {
       builder: (ctx) => AlertDialog(
         backgroundColor: colors.surface,
         title: Text(
-          'Delete artwork?',
+          AppStrings.current.deleteArtworkTitle,
           style: TextStyle(color: colors.textPrimary),
         ),
         content: Text(
-          'Remove "${item.pageTitle}" from your saved Gallery?',
+          AppStrings.current.deleteArtworkConfirm(item.pageTitle),
           style: TextStyle(color: colors.textSecondary),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
+            child: Text(AppStrings.current.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
             style: FilledButton.styleFrom(
               backgroundColor: const Color(0xFFDC2626),
             ),
-            child: const Text('Delete'),
+            child: Text(AppStrings.current.delete),
           ),
         ],
       ),
     );
     if (yes == true) {
       await widget.appState.deleteArtwork(item.id);
+    }
+  }
+
+  Future<void> _exportSavedItem(
+    GalleryArtwork item, {
+    required bool share,
+  }) async {
+    final bytes = widget.appState.getInMemoryArtworkBytes(item.id) ??
+        await readSavedArtworkFileBytes(item.imagePath);
+    if (bytes == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text('Artwork file unavailable for export.'),
+        ),
+      );
+      return;
+    }
+    final safeName = item.pageTitle
+        .replaceAll(RegExp(r'[^a-zA-Z0-9_-]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    final fileName =
+        '${safeName.isEmpty ? 'BrushHaven_Art' : safeName}_${item.id}.png';
+    final ok = share
+        ? await shareArtworkImage(
+            pngBytes: bytes,
+            fileName: fileName,
+            title: item.pageTitle,
+          )
+        : await saveImageToPhoneGallery(
+            pngBytes: bytes,
+            fileName: fileName,
+          );
+    if (!mounted) return;
+    if (!share || !ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            share
+                ? 'Share dialog is unavailable on this device.'
+                : (ok
+                    ? 'Saved "${item.pageTitle}" to your Phone Gallery!'
+                    : 'Could not save to Phone Gallery on this device.'),
+          ),
+        ),
+      );
     }
   }
 
@@ -124,9 +178,36 @@ class _GalleryTabState extends State<GalleryTab> {
                 ),
               ),
               const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.end,
                 children: [
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _exportSavedItem(item, share: false);
+                    },
+                    icon: const Icon(Icons.download_rounded, size: 17),
+                    label: Text(AppStrings.current.phoneGalleryBtn),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _exportSavedItem(item, share: true);
+                    },
+                    icon: const Icon(Icons.share_rounded, size: 17),
+                    label: Text(AppStrings.current.send),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      widget.canvasController?.resetPageToBlank(item.pageIndex);
+                      Navigator.pop(ctx);
+                      widget.onOpenPageInStudio(item.pageIndex);
+                    },
+                    icon: const Icon(Icons.refresh_rounded, size: 17),
+                    label: Text(AppStrings.current.colorFreshBtn),
+                  ),
                   FilledButton.icon(
                     onPressed: () {
                       Navigator.pop(ctx);
@@ -134,7 +215,7 @@ class _GalleryTabState extends State<GalleryTab> {
                     },
                     style: FilledButton.styleFrom(backgroundColor: colors.accent),
                     icon: const Icon(Icons.brush_rounded, size: 18),
-                    label: const Text('Open in Studio'),
+                    label: Text(AppStrings.current.openStudioBtn),
                   ),
                 ],
               ),
@@ -145,12 +226,47 @@ class _GalleryTabState extends State<GalleryTab> {
     );
   }
 
+  List<(int index, ColoringPageDef page)> _buildPersonalLibraryPages() {
+    final out = <(int, ColoringPageDef)>[];
+    for (int i = 0; i < ColoringPages.all.length; i++) {
+      final page = ColoringPages.all[i];
+      if (page.isBlankCanvas) continue;
+      if (page.isStoryScene && page.isPro) continue;
+      final isPurchased =
+          page.isPro && widget.appState.isPagePurchased(page);
+      final isBookmarked =
+          !page.isPro && widget.appState.isPageBookmarked(page.id);
+
+      if (_libraryFilter == 'purchased' && !isPurchased) continue;
+      if (_libraryFilter == 'bookmarked' && !isBookmarked) continue;
+      if (!isPurchased && !isBookmarked) continue;
+
+      out.add((i, page));
+    }
+    return out;
+  }
+
+  Future<void> _removeBookmark(String pageId, String title) async {
+    await widget.appState.toggleBookmarkPage(pageId);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 2),
+          content: Text('Removed "$title" from your Gallery Library'),
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final settings = widget.appState.settings;
     final colors = widget.themeController.colors;
-    final season = widget.atmosphere.season;
-    final catalogItems = ColoringPages.forCategory(_selectedCategory);
+    final allOwnedCount = ColoringPages.libraryPages
+        .where((p) => widget.appState.isPageInLibrary(p))
+        .length;
+    final libraryItems = _buildPersonalLibraryPages();
 
     final filteredSaved = widget.appState.gallery.where((g) {
       if (_savedFilter == 'favorites') return g.isFavorite;
@@ -169,7 +285,7 @@ class _GalleryTabState extends State<GalleryTab> {
                 appState: widget.appState,
                 themeController: widget.themeController,
                 atmosphere: widget.atmosphere,
-                sectionTitle: 'Gallery',
+                sectionTitle: AppStrings.current.myGalleryTitle,
                 onOpenAccount: widget.onOpenAccount,
               ),
               const SizedBox(height: 10),
@@ -179,32 +295,185 @@ class _GalleryTabState extends State<GalleryTab> {
                   segments: [
                     ButtonSegment<bool>(
                       value: true,
-                      label: Text('Library (${ColoringPages.libraryPages.length})'),
-                      icon: const Icon(Icons.auto_stories_rounded, size: 18),
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '${AppStrings.current.myLibraryTab} ($allOwnedCount)',
+                          maxLines: 1,
+                          softWrap: false,
+                        ),
+                      ),
+                      icon: const Icon(Icons.bookmarks_rounded, size: 17),
                     ),
                     ButtonSegment<bool>(
                       value: false,
-                      label: Text('My Works (${widget.appState.gallery.length})'),
-                      icon: const Icon(Icons.photo_library_rounded, size: 18),
+                      label: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '${AppStrings.current.myWorksTab} (${widget.appState.gallery.length})',
+                          maxLines: 1,
+                          softWrap: false,
+                        ),
+                      ),
+                      icon: const Icon(Icons.photo_library_rounded, size: 17),
                     ),
                   ],
-                  selected: {_showCatalog},
+                  selected: {_showMyLibrary},
                   onSelectionChanged: (s) =>
-                      setState(() => _showCatalog = s.first),
+                      setState(() => _showMyLibrary = s.first),
                 ),
               ),
             ],
           ),
         ),
-        if (_showCatalog) ...[
-          if (widget.canvasController != null)
+        if (_showMyLibrary) ...[
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                for (final (key, label) in [
+                  ('all', AppStrings.current.filterAll),
+                  ('purchased', AppStrings.current.filterPurchased),
+                  ('bookmarked', AppStrings.current.filterBookmarked),
+                ])
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 8),
+                    child: ChoiceChip(
+                      key: ValueKey('gallery_lib_filter_$key'),
+                      label: Text(label),
+                      selected: _libraryFilter == key,
+                      showCheckmark: false,
+                      selectedColor: colors.accent,
+                      backgroundColor: colors.surface,
+                      side: BorderSide(
+                        color:
+                            _libraryFilter == key ? colors.accent : colors.border,
+                      ),
+                      labelStyle: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: _libraryFilter == key
+                            ? Colors.white
+                            : colors.textSecondary,
+                      ),
+                      onSelected: (_) => setState(() => _libraryFilter = key),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: libraryItems.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Image.asset(
+                            'assets/stickers/christmas_colored/elf.png',
+                            width: 78,
+                            height: 78,
+                            cacheWidth: 220,
+                            fit: BoxFit.contain,
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            _libraryFilter == 'purchased'
+                                ? AppStrings.current.emptyPurchased
+                                : _libraryFilter == 'bookmarked'
+                                    ? AppStrings.current.emptyBookmarked
+                                    : AppStrings.current.emptyLibrary,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            AppStrings.current.emptyLibraryBody,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: colors.textSecondary,
+                              height: 1.35,
+                            ),
+                          ),
+                          if (widget.onSwitchToStore != null) ...[
+                            const SizedBox(height: 14),
+                            FilledButton.icon(
+                              onPressed: widget.onSwitchToStore,
+                              style: FilledButton.styleFrom(
+                                backgroundColor: colors.accent,
+                              ),
+                              icon: const Icon(Icons.storefront_rounded, size: 18),
+                              label: Text(AppStrings.current.exploreStoreBtn),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  )
+                : GridView.builder(
+                    controller: widget.scrollController,
+                    scrollCacheExtent: const ScrollCacheExtent.pixels(480),
+                    physics: const BouncingScrollPhysics(
+                      parent: AlwaysScrollableScrollPhysics(),
+                    ),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      mainAxisSpacing: 12,
+                      crossAxisSpacing: 12,
+                      childAspectRatio: 0.75,
+                    ),
+                    itemCount: libraryItems.length,
+                    itemBuilder: (_, idx) {
+                      final (pageIdx, page) = libraryItems[idx];
+                      final hasProgress =
+                          widget.canvasController?.hasProgressForPage(pageIdx) ??
+                              false;
+                      return ArtworkGridCard(
+                        page: page,
+                        deskColors: colors,
+                        isProUnlocked: widget.appState.hasMonthlySubscription,
+                        isPurchased: widget.appState.isPagePurchased(page),
+                        isBookmarked: widget.appState.isPageBookmarked(page.id),
+                        onToggleBookmark: page.isFree
+                            ? () => _removeBookmark(page.id, page.title)
+                            : null,
+                        hasProgress: hasProgress,
+                        actionLabelOverride:
+                            hasProgress ? 'Color / Fresh' : 'Color',
+                        onTap: () => openArtworkWithProPreview(
+                          context: context,
+                          pageIndex: pageIdx,
+                          deskColors: colors,
+                          isProUnlocked: widget.appState.hasMonthlySubscription,
+                          appState: widget.appState,
+                          canvasController: widget.canvasController,
+                          askFreshWhenInProgress: true,
+                          onLaunchStudio: widget.onOpenPageInStudio,
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ] else ...[
+          if (widget.canvasController != null &&
+              widget.canvasController!.inProgressPageIndices.isNotEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'My Works',
+                    'Active Canvases',
                     style: TextStyle(
                       fontSize: 13.5,
                       fontWeight: FontWeight.w800,
@@ -220,7 +489,9 @@ class _GalleryTabState extends State<GalleryTab> {
                       context: context,
                       pageIndex: idx,
                       deskColors: colors,
-                      isProUnlocked: settings.isProUnlocked,
+                      isProUnlocked: widget.appState.hasMonthlySubscription,
+                      appState: widget.appState,
+                      canvasController: widget.canvasController,
                       onLaunchStudio: widget.onOpenPageInStudio,
                     ),
                     onTapSavedArtwork: (art) => _openPreview(art, colors),
@@ -228,104 +499,8 @@ class _GalleryTabState extends State<GalleryTab> {
                 ],
               ),
             ),
-          SizedBox(
-            height: 38,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: ChoiceChip(
-                    label: const Text('All'),
-                    selected: _selectedCategory == null,
-                    showCheckmark: false,
-                    selectedColor: colors.accent,
-                    backgroundColor: colors.surface,
-                    side: BorderSide(
-                      color: _selectedCategory == null
-                          ? colors.accent
-                          : colors.border,
-                    ),
-                    labelStyle: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: _selectedCategory == null
-                          ? Colors.white
-                          : colors.textSecondary,
-                    ),
-                    onSelected: (_) =>
-                        setState(() => _selectedCategory = null),
-                  ),
-                ),
-                for (final cat in ColoringPageCategory.values)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: ChoiceChip(
-                      avatar: Icon(
-                        cat.isSeasonal ? season.icon : cat.icon,
-                        size: 15,
-                        color: _selectedCategory == cat
-                            ? Colors.white
-                            : colors.textSecondary,
-                      ),
-                      label: Text(cat.displayLabel(season)),
-                      selected: _selectedCategory == cat,
-                      showCheckmark: false,
-                      selectedColor: colors.accent,
-                      backgroundColor: colors.surface,
-                      side: BorderSide(
-                        color: _selectedCategory == cat
-                            ? colors.accent
-                            : colors.border,
-                      ),
-                      labelStyle: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: _selectedCategory == cat
-                            ? Colors.white
-                            : colors.textSecondary,
-                      ),
-                      onSelected: (_) =>
-                          setState(() => _selectedCategory = cat),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          Expanded(
-            child: GridView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 2, 16, 24),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                childAspectRatio: 0.78,
-              ),
-              itemCount: catalogItems.length,
-              itemBuilder: (_, idx) {
-                final (pageIdx, page) = catalogItems[idx];
-                return ArtworkGridCard(
-                  page: page,
-                  deskColors: colors,
-                  isProUnlocked: settings.isProUnlocked,
-                  hasProgress:
-                      widget.canvasController?.hasProgressForPage(pageIdx) ??
-                          false,
-                  onTap: () => openArtworkWithProPreview(
-                    context: context,
-                    pageIndex: pageIdx,
-                    deskColors: colors,
-                    isProUnlocked: settings.isProUnlocked,
-                    onLaunchStudio: widget.onOpenPageInStudio,
-                  ),
-                );
-              },
-            ),
-          ),
-        ] else ...[
-          Padding(
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               children: [
@@ -335,7 +510,7 @@ class _GalleryTabState extends State<GalleryTab> {
                   ('challenges', 'Daily'),
                 ])
                   Padding(
-                    padding: const EdgeInsets.only(right: 8),
+                    padding: const EdgeInsetsDirectional.only(end: 8),
                     child: ChoiceChip(
                       label: Text(label),
                       selected: _savedFilter == key,
@@ -368,10 +543,12 @@ class _GalleryTabState extends State<GalleryTab> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            Icons.photo_library_outlined,
-                            size: 48,
-                            color: colors.textSecondary,
+                          Image.asset(
+                            'assets/stickers/christmas_colored/teddy_bear.png',
+                            width: 78,
+                            height: 78,
+                            cacheWidth: 220,
+                            fit: BoxFit.contain,
                           ),
                           const SizedBox(height: 10),
                           Text(
@@ -384,7 +561,7 @@ class _GalleryTabState extends State<GalleryTab> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Color a page in Studio and tap Save / Export to build your collection.',
+                            'Color a page in Studio and tap Save / Export to save it to My Works while keeping your original in My Library.',
                             textAlign: TextAlign.center,
                             style: TextStyle(
                               fontSize: 12.5,
@@ -396,7 +573,12 @@ class _GalleryTabState extends State<GalleryTab> {
                     ),
                   )
                 : GridView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                    controller: widget.scrollController,
+                    scrollCacheExtent: const ScrollCacheExtent.pixels(480),
+                    physics: const BouncingScrollPhysics(
+                      parent: AlwaysScrollableScrollPhysics(),
+                    ),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
                     gridDelegate:
                         const SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 2,
@@ -407,7 +589,8 @@ class _GalleryTabState extends State<GalleryTab> {
                     itemCount: filteredSaved.length,
                     itemBuilder: (_, idx) {
                       final item = filteredSaved[idx];
-                      return Material(
+                      return RepaintBoundary(
+                        child: Material(
                         color: colors.surface,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(18),
@@ -487,6 +670,7 @@ class _GalleryTabState extends State<GalleryTab> {
                             ),
                           ),
                         ),
+                      ),
                       );
                     },
                   ),

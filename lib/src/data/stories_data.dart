@@ -23,10 +23,15 @@ class StoryChapterDef {
   final List<AppSwatch> inspoColors;
 
   String get pageId => 'story_${storyId}_$chapterNumber';
+  bool get isFreeChapter => false;
+  bool get isPackChapter => true;
 }
 
 @immutable
 class StoryBookDef {
+  static const double packPriceEur = 1.00;
+  static const String packPriceLabel = '€1.00';
+
   const StoryBookDef({
     required this.id,
     required this.title,
@@ -67,13 +72,188 @@ class StoriesData {
     return null;
   }
 
+  static const List<AppSwatch> _christmasLanternPalette = [
+    AppSwatch.solid(name: 'Lantern Brass', color: Color(0xFFD4A039)),
+    AppSwatch.solid(name: 'Candle Flame', color: Color(0xFFFFD166)),
+    AppSwatch.solid(name: 'Amber Glow', color: Color(0xFFF48C06)),
+    AppSwatch.solid(name: 'Holly Crimson', color: Color(0xFFD62839)),
+    AppSwatch.solid(name: 'Berry Red', color: Color(0xFF9E1B24)),
+    AppSwatch.solid(name: 'Pine Green', color: Color(0xFF2D6A4F)),
+    AppSwatch.solid(name: 'Evergreen Deep', color: Color(0xFF1B4332)),
+    AppSwatch.solid(name: 'Mistletoe Sage', color: Color(0xFF52B788)),
+    AppSwatch.solid(name: 'Frosty Sky', color: Color(0xFF90CAF9)),
+    AppSwatch.solid(name: 'Winter Dusk', color: Color(0xFF3A6EA5)),
+    AppSwatch.solid(name: 'Midnight Eve', color: Color(0xFF1D3557)),
+    AppSwatch.solid(name: 'Fresh Snow', color: Color(0xFFF1F5F9)),
+    AppSwatch.solid(name: 'Glacier Blue', color: Color(0xFFBAE6FD)),
+    AppSwatch.solid(name: 'Workshop Oak', color: Color(0xFF8D5524)),
+    AppSwatch.solid(name: 'Cinnamon Bark', color: Color(0xFF6F4E37)),
+    AppSwatch.solid(name: 'Hazel Chestnut', color: Color(0xFFA47148)),
+    AppSwatch.solid(name: 'Fawn Caramel', color: Color(0xFFD4A373)),
+    AppSwatch.solid(name: 'Cozy Cream', color: Color(0xFFFAF3E0)),
+    AppSwatch.solid(name: 'Plum Ribbon', color: Color(0xFF7B2CBF)),
+    AppSwatch.solid(name: 'Charcoal Ink', color: Color(0xFF334155)),
+  ];
+
+  static const List<AppSwatch> _beerusAnimePalette = [
+    AppSwatch.solid(name: 'Beerus Violet', color: Color(0xFF7C3AED)),
+    AppSwatch.solid(name: 'Hakai Magenta', color: Color(0xFFC026D3)),
+    AppSwatch.solid(name: 'Destroyer Azure', color: Color(0xFF0284C7)),
+    AppSwatch.solid(name: 'Whis Crimson', color: Color(0xFF9F1239)),
+    AppSwatch.solid(name: 'Whis Aura Blue', color: Color(0xFFBAE6FD)),
+    AppSwatch.solid(name: 'Destroyer Gold', color: Color(0xFFF59E0B)),
+    AppSwatch.solid(name: 'Temple Ivory', color: Color(0xFFFEF3C7)),
+    AppSwatch.solid(name: 'Warp Nebula', color: Color(0xFF4338CA)),
+    AppSwatch.solid(name: 'Cosmic Indigo', color: Color(0xFF1E1B4B)),
+    AppSwatch.solid(name: 'Star Pudding Cream', color: Color(0xFFFDE68A)),
+    AppSwatch.solid(name: 'Caramel Glaze', color: Color(0xFFD97706)),
+    AppSwatch.solid(name: 'Sacred Tree Leaf', color: Color(0xFF22C55E)),
+    AppSwatch.solid(name: 'Ruin Sandstone', color: Color(0xFFD6B88D)),
+    AppSwatch.solid(name: 'Armor Steel', color: Color(0xFF64748B)),
+    AppSwatch.solid(name: 'Ember Aura', color: Color(0xFFFB7185)),
+    AppSwatch.solid(name: 'Shadow Ink', color: Color(0xFF0F172A)),
+  ];
+
   static const List<StoryBookDef> all = [
+    StoryBookDef(
+      id: 'little_lantern_christmas',
+      title: "The Little Lantern's Christmas Journey",
+      subtitle: '10 Christmas Eve Storybook Chapters',
+      synopsis:
+          'Join Pip, a little brass lantern crafted by Barnaby the Clockmaker, as he braves the snowy Whisper Wood with woodland friends to light the village Christmas tree.',
+      category: ColoringPageCategory.winter,
+      accentColor: Color(0xFFD62839),
+      coverInspoAssetPath:
+          'assets/stories/little_lantern_christmas/scene_01_inspo.jpg',
+      chapters: [
+        StoryChapterDef(
+          storyId: 'little_lantern_christmas',
+          chapterNumber: 1,
+          title: "Barnaby's Cozy Clockmaker Workshop",
+          storyline:
+              'In a cozy, snow-dusted workshop, Barnaby the Clockmaker crafted a special little brass lantern named Pip. Pip dreamed of lighting the grand Christmas Eve festival.',
+          uncoloredAssetPath:
+              'assets/stories/little_lantern_christmas/scene_01_line.webp',
+          coloredInspoAssetPath:
+              'assets/stories/little_lantern_christmas/scene_01_inspo.jpg',
+          inspoColors: _christmasLanternPalette,
+        ),
+        StoryChapterDef(
+          storyId: 'little_lantern_christmas',
+          chapterNumber: 2,
+          title: 'Into the Snowy Woods on Christmas Eve',
+          storyline:
+              'On Christmas Eve, Pip bravely set out into the snowy woods, his tiny light shining bright to guide his way to the village.',
+          uncoloredAssetPath:
+              'assets/stories/little_lantern_christmas/scene_02_line.webp',
+          coloredInspoAssetPath:
+              'assets/stories/little_lantern_christmas/scene_02_inspo.jpg',
+          inspoColors: _christmasLanternPalette,
+        ),
+        StoryChapterDef(
+          storyId: 'little_lantern_christmas',
+          chapterNumber: 3,
+          title: 'Meeting Hazel the Hedgehog',
+          storyline:
+              'Under a snowy bramble, Pip met Hazel the hedgehog. His warm glow cheered her, and together they continued through the frosty forest.',
+          uncoloredAssetPath:
+              'assets/stories/little_lantern_christmas/scene_03_line.webp',
+          coloredInspoAssetPath:
+              'assets/stories/little_lantern_christmas/scene_03_inspo.jpg',
+          inspoColors: _christmasLanternPalette,
+        ),
+        StoryChapterDef(
+          storyId: 'little_lantern_christmas',
+          chapterNumber: 4,
+          title: 'The Hollow Oak Squirrel Nest',
+          storyline:
+              'They found a shivering family of squirrels inside a hollow oak. Pip shared his warmth, lighting their cozy nest with Christmas cheer.',
+          uncoloredAssetPath:
+              'assets/stories/little_lantern_christmas/scene_04_line.webp',
+          coloredInspoAssetPath:
+              'assets/stories/little_lantern_christmas/scene_04_inspo.jpg',
+          inspoColors: _christmasLanternPalette,
+        ),
+        StoryChapterDef(
+          storyId: 'little_lantern_christmas',
+          chapterNumber: 5,
+          title: 'Barnaby the Wise Owl',
+          storyline:
+              'Barnaby the Wise Owl swooped down from the frosty pines, offering to guide the little travelers through the rising winter blizzard.',
+          uncoloredAssetPath:
+              'assets/stories/little_lantern_christmas/scene_05_line.webp',
+          coloredInspoAssetPath:
+              'assets/stories/little_lantern_christmas/scene_05_inspo.jpg',
+          inspoColors: _christmasLanternPalette,
+        ),
+        StoryChapterDef(
+          storyId: 'little_lantern_christmas',
+          chapterNumber: 6,
+          title: 'Rescue at the Frozen River Bridge',
+          storyline:
+              "At the frozen river bridge, they helped a lost fawn tangled in icy boughs. Pip's steady light guided them through the darkness.",
+          uncoloredAssetPath:
+              'assets/stories/little_lantern_christmas/scene_06_line.webp',
+          coloredInspoAssetPath:
+              'assets/stories/little_lantern_christmas/scene_06_inspo.jpg',
+          inspoColors: _christmasLanternPalette,
+        ),
+        StoryChapterDef(
+          storyId: 'little_lantern_christmas',
+          chapterNumber: 7,
+          title: 'Overlooking the Christmas Village',
+          storyline:
+              'Emerging from Whisper Wood, the friends reached the hilltop. Below lay the village, waiting eagerly for the Christmas festival.',
+          uncoloredAssetPath:
+              'assets/stories/little_lantern_christmas/scene_07_line.webp',
+          coloredInspoAssetPath:
+              'assets/stories/little_lantern_christmas/scene_07_inspo.jpg',
+          inspoColors: _christmasLanternPalette,
+        ),
+        StoryChapterDef(
+          storyId: 'little_lantern_christmas',
+          chapterNumber: 8,
+          title: 'Arrival in the Village Square',
+          storyline:
+              'The villagers cheered as Pip and his woodland friends entered the square. Even Barnaby the clockmaker wept with pride.',
+          uncoloredAssetPath:
+              'assets/stories/little_lantern_christmas/scene_08_line.webp',
+          coloredInspoAssetPath:
+              'assets/stories/little_lantern_christmas/scene_08_inspo.jpg',
+          inspoColors: _christmasLanternPalette,
+        ),
+        StoryChapterDef(
+          storyId: 'little_lantern_christmas',
+          chapterNumber: 9,
+          title: 'Lighting the Grand Christmas Tree',
+          storyline:
+              'Pip was placed on the grand pedestal. As his little flame touched the central wick, the towering Christmas tree burst into dazzling light!',
+          uncoloredAssetPath:
+              'assets/stories/little_lantern_christmas/scene_09_line.webp',
+          coloredInspoAssetPath:
+              'assets/stories/little_lantern_christmas/scene_09_inspo.jpg',
+          inspoColors: _christmasLanternPalette,
+        ),
+        StoryChapterDef(
+          storyId: 'little_lantern_christmas',
+          chapterNumber: 10,
+          title: 'Merry Christmas Under the Stars',
+          storyline:
+              'Under the glowing stars, Pip realized that even the smallest light can bring the greatest warmth. Merry Christmas to all!',
+          uncoloredAssetPath:
+              'assets/stories/little_lantern_christmas/scene_10_line.webp',
+          coloredInspoAssetPath:
+              'assets/stories/little_lantern_christmas/scene_10_inspo.jpg',
+          inspoColors: _christmasLanternPalette,
+        ),
+      ],
+    ),
     StoryBookDef(
       id: 'barnaby_bakery',
       title: 'Barnaby\'s Midnight Bakery',
       subtitle: '10 Cozy Woodland Baking Chapters',
       synopsis: 'Follow Barnaby the bear from afternoon dough kneading through his lantern-lit midnight deliveries to the entire forest clearing.',
-      category: ColoringPageCategory.cozyPlaces,
+      category: ColoringPageCategory.fantasy,
       accentColor: Color(0xFFD97736),
       coverInspoAssetPath: 'assets/stories/barnaby_bakery/scene_01_inspo.webp',
       chapters: [
@@ -1006,7 +1186,7 @@ class StoriesData {
       title: 'Whispers of the Thornwood',
       subtitle: '10 Enchanted Forest Folklore Chapters',
       synopsis: 'Step beneath the raven-guarded oak arch into an enchanted forest of herbalist cottages, moonlit rune circles, and masked woodland guardians.',
-      category: ColoringPageCategory.nature,
+      category: ColoringPageCategory.animals,
       accentColor: Color(0xFF2D6A4F),
       coverInspoAssetPath: 'assets/stories/thornwood_whispers/scene_01_inspo.webp',
       chapters: [
@@ -1309,6 +1489,138 @@ class StoriesData {
             AppSwatch.solid(name: 'Inspo 19', color: Color(0xFFD3B888)),
             AppSwatch.solid(name: 'Inspo 20', color: Color(0xFFC9D3CB)),
           ],
+        ),
+      ],
+    ),
+    StoryBookDef(
+      id: 'dragonball_beerus',
+      title: 'Dragonballz Super: Beerus-sama',
+      subtitle: '10 Cosmic Comic Chapters',
+      synopsis:
+          'Lord Beerus awakens with Whis on the sacred planet, warps to Earth for a grand feast, and battles across ancient ruins over the cosmic Star Pudding!',
+      category: ColoringPageCategory.anime,
+      accentColor: Color(0xFF7C3AED),
+      coverInspoAssetPath: 'assets/stories/dragonball_beerus/scene_01_inspo.jpg',
+      chapters: [
+        StoryChapterDef(
+          storyId: 'dragonball_beerus',
+          chapterNumber: 1,
+          title: 'The Waking God',
+          storyline:
+              'On the sacred planet of the God of Destruction, Lord Beerus yawns awake after thirty-nine years as Whis serves breakfast.',
+          uncoloredAssetPath:
+              'assets/stories/dragonball_beerus/scene_01_line.jpg',
+          coloredInspoAssetPath:
+              'assets/stories/dragonball_beerus/scene_01_inspo.jpg',
+          inspoColors: _beerusAnimePalette,
+        ),
+        StoryChapterDef(
+          storyId: 'dragonball_beerus',
+          chapterNumber: 2,
+          title: 'Cosmic Rift on the Balcony',
+          storyline:
+              'A massive purple shockwave tears open the cosmos on the temple balcony, radiating ancient energy toward Earth.',
+          uncoloredAssetPath:
+              'assets/stories/dragonball_beerus/scene_02_line.jpg',
+          coloredInspoAssetPath:
+              'assets/stories/dragonball_beerus/scene_02_inspo.jpg',
+          inspoColors: _beerusAnimePalette,
+        ),
+        StoryChapterDef(
+          storyId: 'dragonball_beerus',
+          chapterNumber: 3,
+          title: 'Warp Speed to Earth',
+          storyline:
+              'Whis opens a swirling celestial warp as Beerus rockets across the stars to protect Earth\'s finest cuisine.',
+          uncoloredAssetPath:
+              'assets/stories/dragonball_beerus/scene_03_line.jpg',
+          coloredInspoAssetPath:
+              'assets/stories/dragonball_beerus/scene_03_inspo.jpg',
+          inspoColors: _beerusAnimePalette,
+        ),
+        StoryChapterDef(
+          storyId: 'dragonball_beerus',
+          chapterNumber: 4,
+          title: 'Food District Arrival',
+          storyline:
+              'Touching down in the bustling city street, Beerus catches the irresistible aroma of ramen, takoyaki, dumplings, and bakery treats.',
+          uncoloredAssetPath:
+              'assets/stories/dragonball_beerus/scene_04_line.jpg',
+          coloredInspoAssetPath:
+              'assets/stories/dragonball_beerus/scene_04_inspo.jpg',
+          inspoColors: _beerusAnimePalette,
+        ),
+        StoryChapterDef(
+          storyId: 'dragonball_beerus',
+          chapterNumber: 5,
+          title: 'Feast of the Destroyer',
+          storyline:
+              'Before facing any cosmic threat, Beerus indulges in bowls of steaming ramen, golden dumplings, pancakes, and pastries.',
+          uncoloredAssetPath:
+              'assets/stories/dragonball_beerus/scene_05_line.jpg',
+          coloredInspoAssetPath:
+              'assets/stories/dragonball_beerus/scene_05_inspo.jpg',
+          inspoColors: _beerusAnimePalette,
+        ),
+        StoryChapterDef(
+          storyId: 'dragonball_beerus',
+          chapterNumber: 6,
+          title: 'The Stolen Star Pudding',
+          storyline:
+              'A blazing fireball streaks through the sky and snatches the final covered Star Pudding dish right from Whis\'s tray!',
+          uncoloredAssetPath:
+              'assets/stories/dragonball_beerus/scene_06_line.jpg',
+          coloredInspoAssetPath:
+              'assets/stories/dragonball_beerus/scene_06_inspo.jpg',
+          inspoColors: _beerusAnimePalette,
+        ),
+        StoryChapterDef(
+          storyId: 'dragonball_beerus',
+          chapterNumber: 7,
+          title: 'Showdown in the Ancient Ruins',
+          storyline:
+              'Tracking the armored conqueror to crumbling sandstone columns, Beerus unleashes his violet Destroyer aura for battle.',
+          uncoloredAssetPath:
+              'assets/stories/dragonball_beerus/scene_07_line.jpg',
+          coloredInspoAssetPath:
+              'assets/stories/dragonball_beerus/scene_07_inspo.jpg',
+          inspoColors: _beerusAnimePalette,
+        ),
+        StoryChapterDef(
+          storyId: 'dragonball_beerus',
+          chapterNumber: 8,
+          title: 'Power of Destruction: HAKAI!',
+          storyline:
+              'Soaring high into the night sky, Beerus conjures a crackling purple-and-cyan sphere of Destruction energy!',
+          uncoloredAssetPath:
+              'assets/stories/dragonball_beerus/scene_08_line.jpg',
+          coloredInspoAssetPath:
+              'assets/stories/dragonball_beerus/scene_08_inspo.jpg',
+          inspoColors: _beerusAnimePalette,
+        ),
+        StoryChapterDef(
+          storyId: 'dragonball_beerus',
+          chapterNumber: 9,
+          title: 'Secret of the Shattered Orb',
+          storyline:
+              'As the stone orb cracks open, a glowing Star Pudding floats out while the defeated warrior begs for forgiveness.',
+          uncoloredAssetPath:
+              'assets/stories/dragonball_beerus/scene_09_line.jpg',
+          coloredInspoAssetPath:
+              'assets/stories/dragonball_beerus/scene_09_inspo.jpg',
+          inspoColors: _beerusAnimePalette,
+        ),
+        StoryChapterDef(
+          storyId: 'dragonball_beerus',
+          chapterNumber: 10,
+          title: 'Peaceful Dessert Under the Stars',
+          storyline:
+              'Back at the floating sanctuary beneath the nebula sky, Beerus savors the universe\'s greatest pudding with Whis.',
+          uncoloredAssetPath:
+              'assets/stories/dragonball_beerus/scene_10_line.jpg',
+          coloredInspoAssetPath:
+              'assets/stories/dragonball_beerus/scene_10_inspo.jpg',
+          inspoColors: _beerusAnimePalette,
         ),
       ],
     ),

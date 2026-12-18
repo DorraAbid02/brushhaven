@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import '../../theme/art_desk_theme.dart';
 import '../brush_haven_logo.dart';
+import 'paper_and_effects_painter.dart';
 
 /// Luxury-minimalist Save & Export / Share confirmation bottom sheet.
 class ExportShareSheet extends StatelessWidget {
@@ -16,6 +17,9 @@ class ExportShareSheet extends StatelessWidget {
     required this.isProGated,
     required this.onUnlockAndSave,
     required this.onSaveConfirmed,
+    this.isSticker = false,
+    this.onSaveToPhoneGallery,
+    this.onShareArtwork,
   });
 
   final AppThemeColors colors;
@@ -25,8 +29,11 @@ class ExportShareSheet extends StatelessWidget {
   final String effectLabel;
   final bool isChallenge;
   final bool isProGated;
+  final bool isSticker;
   final VoidCallback onUnlockAndSave;
   final VoidCallback onSaveConfirmed;
+  final VoidCallback? onSaveToPhoneGallery;
+  final VoidCallback? onShareArtwork;
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +45,8 @@ class ExportShareSheet extends StatelessWidget {
           border: Border(top: BorderSide(color: colors.border)),
         ),
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
-        child: Column(
+        child: SingleChildScrollView(
+          child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -116,9 +124,22 @@ class ExportShareSheet extends StatelessWidget {
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(15),
-                  child: Image.memory(
-                    pngBytes,
-                    fit: BoxFit.contain,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      if (isSticker)
+                        const Positioned.fill(
+                          child: CustomPaint(
+                            painter: TransparencyCheckerboardPainter(
+                              cellSize: 12,
+                            ),
+                          ),
+                        ),
+                      Image.memory(
+                        pngBytes,
+                        fit: BoxFit.contain,
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -129,7 +150,10 @@ class ExportShareSheet extends StatelessWidget {
               runSpacing: 6,
               alignment: WrapAlignment.center,
               children: [
-                _MetaChip(label: '1024 × 1280 PNG', colors: colors),
+                _MetaChip(
+                  label: isSticker ? 'Transparent Chat Sticker PNG' : '1024 × 1280 PNG',
+                  colors: colors,
+                ),
                 _MetaChip(label: 'Paper: $paperLabel', colors: colors),
                 if (effectLabel != 'None')
                   _MetaChip(label: 'Finish: $effectLabel', colors: colors),
@@ -156,7 +180,7 @@ class ExportShareSheet extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Pro Studio outline: Unlock Pro Export to save & share high-res PNGs.',
+                        'Paid outline (€0.10/mo): Unlock monthly to save to My Works, Phone Gallery & Sharing.',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -182,12 +206,13 @@ class ExportShareSheet extends StatelessWidget {
                 ),
                 icon: const Icon(Icons.lock_open_rounded),
                 label: const Text(
-                  'Unlock Pro Export & Save',
+                  'Unlock (€0.10/mo) & Save Artwork',
                   style: TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
             ] else ...[
               FilledButton.icon(
+                key: const ValueKey('btn_export_save_app_gallery'),
                 onPressed: () {
                   Navigator.pop(context);
                   onSaveConfirmed();
@@ -207,8 +232,88 @@ class ExportShareSheet extends StatelessWidget {
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
+              if (onSaveToPhoneGallery != null || onShareArtwork != null) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    if (onSaveToPhoneGallery != null)
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          key: const ValueKey('btn_export_save_phone_gallery'),
+                          onPressed: () {
+                            Navigator.pop(context);
+                            onSaveToPhoneGallery!();
+                          },
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(46),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            side: BorderSide(color: colors.border),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          icon: Icon(
+                            Icons.download_rounded,
+                            size: 18,
+                            color: colors.accent,
+                          ),
+                          label: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              'Phone Gallery',
+                              maxLines: 1,
+                              softWrap: false,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: colors.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (onSaveToPhoneGallery != null && onShareArtwork != null)
+                      const SizedBox(width: 10),
+                    if (onShareArtwork != null)
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          key: const ValueKey('btn_export_share_send'),
+                          onPressed: () {
+                            Navigator.pop(context);
+                            onShareArtwork!();
+                          },
+                          style: OutlinedButton.styleFrom(
+                            minimumSize: const Size.fromHeight(46),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            side: BorderSide(color: colors.border),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          icon: Icon(
+                            Icons.share_rounded,
+                            size: 18,
+                            color: colors.accent,
+                          ),
+                          label: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              'Send / Share',
+                              maxLines: 1,
+                              softWrap: false,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: colors.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
             ],
           ],
+          ),
         ),
       ),
     );

@@ -1,15 +1,21 @@
 import 'package:material_ui/material_ui.dart';
+import '../data/coloring_pages.dart';
 import '../data/stories_data.dart';
 import '../engine/app_state_controller.dart';
 import '../engine/canvas_controller.dart';
+import '../l10n/app_strings.dart';
+import '../models/coloring_models.dart';
 import '../theme/art_desk_theme.dart';
+import '../utils/platform_storage.dart';
 import '../widgets/coloring_canvas.dart';
 import '../widgets/page_picker_sheet.dart';
 import '../widgets/swatches_sheet.dart';
 import '../widgets/top_toolbar.dart';
+import '../widgets/workspace/canvas_sticker_bar.dart';
 import '../widgets/workspace/export_share_sheet.dart';
 import '../widgets/workspace/left_edge_sliders.dart';
 import '../widgets/workspace/story_inspo_sheet.dart';
+import '../widgets/workspace/story_packs_paywall_sheet.dart';
 import '../widgets/workspace/tactile_bottom_dock.dart';
 
 /// Main coloring workspace (75-80% unobstructed canvas) unified under AppThemeController.
@@ -23,6 +29,7 @@ class ColoringStudioScreen extends StatefulWidget {
     this.sourceTag = 'studio',
     this.challengeMode = false,
     this.eventId,
+    this.showCanvasSetupOnOpen = false,
   });
 
   final ColoringCanvasController canvasController;
@@ -32,6 +39,7 @@ class ColoringStudioScreen extends StatefulWidget {
   final String sourceTag;
   final bool challengeMode;
   final String? eventId;
+  final bool showCanvasSetupOnOpen;
 
   @override
   State<ColoringStudioScreen> createState() => _ColoringStudioScreenState();
@@ -47,16 +55,28 @@ class _ColoringStudioScreenState extends State<ColoringStudioScreen> {
   void initState() {
     super.initState();
     _transformationController = TransformationController();
-    _transformationController.addListener(_onTransformChanged);
-  }
-
-  void _onTransformChanged() {
-    if (mounted) setState(() {});
+    widget.canvasController.onPageColored = widget.appState.markPageColored;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        widget.canvasController.ensurePagePrepared();
+      }
+    });
+    if (widget.showCanvasSetupOnOpen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final colors = widget.themeController?.colors ??
+            widget.appState.settings.deskColors;
+        _openCanvasPresetPicker(colors);
+      });
+    }
   }
 
   @override
   void dispose() {
-    _transformationController.removeListener(_onTransformChanged);
+    if (widget.canvasController.onPageColored ==
+        widget.appState.markPageColored) {
+      widget.canvasController.onPageColored = null;
+    }
     _transformationController.dispose();
     super.dispose();
   }
@@ -75,37 +95,142 @@ class _ColoringStudioScreenState extends State<ColoringStudioScreen> {
     _isExitDialogOpen = true;
     final action = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => Dialog(
         backgroundColor: colors.surface,
-        title: Text(
-          'Leave Coloring Studio?',
-          style: TextStyle(
-            color: colors.textPrimary,
-            fontWeight: FontWeight.w800,
+        elevation: 8,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(26),
+          side: BorderSide(color: colors.border),
+        ),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: colors.accent.withValues(alpha: 0.14),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.palette_outlined,
+                  color: colors.accent,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                AppStrings.current.leaveStudioTitle,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: colors.textPrimary,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                AppStrings.current.leaveStudioBody,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  color: colors.textSecondary,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                height: 46,
+                child: FilledButton.icon(
+                  key: const ValueKey('btn_studio_keep_coloring'),
+                  onPressed: () => Navigator.pop(ctx, 'stay'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: colors.accent,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  icon: const Icon(Icons.brush_rounded, size: 17),
+                  label: Text(
+                    AppStrings.current.keepColoring,
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 44,
+                      child: OutlinedButton(
+                        key: const ValueKey('btn_studio_save_and_exit'),
+                        onPressed: () => Navigator.pop(ctx, 'save_exit'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: colors.textPrimary,
+                          side: BorderSide(color: colors.border),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            AppStrings.current.saveAndExit,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: SizedBox(
+                      height: 44,
+                      child: OutlinedButton(
+                        key: const ValueKey('btn_studio_exit_discard'),
+                        onPressed: () => Navigator.pop(ctx, 'exit'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFFDC2626),
+                          side: BorderSide(
+                            color: const Color(0xFFDC2626).withValues(alpha: 0.35),
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            AppStrings.current.exitBtn,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
-        content: Text(
-          'Your current artwork stays cached while the app is open, or you can save it to your Gallery before leaving.',
-          style: TextStyle(fontSize: 13, color: colors.textSecondary),
-        ),
-        actions: [
-          TextButton(
-            key: const ValueKey('btn_studio_exit_discard'),
-            onPressed: () => Navigator.pop(ctx, 'exit'),
-            child: const Text('Exit'),
-          ),
-          OutlinedButton(
-            key: const ValueKey('btn_studio_save_and_exit'),
-            onPressed: () => Navigator.pop(ctx, 'save_exit'),
-            child: const Text('Save & Exit'),
-          ),
-          FilledButton(
-            key: const ValueKey('btn_studio_keep_coloring'),
-            onPressed: () => Navigator.pop(ctx, 'stay'),
-            style: FilledButton.styleFrom(backgroundColor: colors.accent),
-            child: const Text('Keep Coloring'),
-          ),
-        ],
       ),
     );
     _isExitDialogOpen = false;
@@ -127,6 +252,38 @@ class _ColoringStudioScreenState extends State<ColoringStudioScreen> {
     }
   }
 
+  void _openCanvasPresetPicker(AppThemeColors colors) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => CanvasPresetPickerSheet(
+        currentPreset: widget.canvasController.canvasPreset,
+        colors: colors,
+        onSelectPreset: (preset) {
+          _transformationController.value = Matrix4.identity();
+          widget.canvasController.setCanvasPreset(preset);
+        },
+      ),
+    );
+  }
+
+  void _openStickerComposerPicker(AppThemeColors colors) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => StickerPickerModalSheet(
+        colors: colors,
+        appState: widget.appState,
+        canvasController: widget.canvasController,
+        onSelectSticker: (assetPath, label) {
+          widget.canvasController.addStickerFromAsset(assetPath, label);
+        },
+      ),
+    );
+  }
+
   void _openPagePicker(AppThemeColors colors) {
     showModalBottomSheet<void>(
       context: context,
@@ -135,7 +292,8 @@ class _ColoringStudioScreenState extends State<ColoringStudioScreen> {
       builder: (_) => PagePickerSheet(
         currentIndex: widget.canvasController.pageIndex,
         deskColors: colors,
-        isProUnlocked: widget.appState.settings.isProUnlocked,
+        isProUnlocked: widget.appState.hasMonthlySubscription,
+        appState: widget.appState,
         onSelectPage: (index) {
           _transformationController.value = Matrix4.identity();
           widget.canvasController.selectPage(index);
@@ -160,11 +318,93 @@ class _ColoringStudioScreenState extends State<ColoringStudioScreen> {
         controller: widget.canvasController,
         colors: colors,
         onJumpToChapter: (nextChapter) {
+          final nextIdx = pageIndexForStoryChapter(nextChapter);
+          final nextPage = ColoringPages.all[nextIdx];
+          if (!widget.appState.isPagePurchased(nextPage)) {
+            showStoryPacksPaywall(
+              context: context,
+              colors: colors,
+              appState: widget.appState,
+              initialStoryId: nextChapter.storyId,
+              onUnlocked: () {
+                _transformationController.value = Matrix4.identity();
+                widget.canvasController.selectPage(nextIdx);
+              },
+            );
+            return;
+          }
           _transformationController.value = Matrix4.identity();
-          widget.canvasController.selectPage(
-            pageIndexForStoryChapter(nextChapter),
-          );
+          widget.canvasController.selectPage(nextIdx);
         },
+      ),
+    );
+  }
+
+  void _openStickerInspoSheet(
+    String title,
+    String assetPath,
+    AppThemeColors colors,
+  ) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => SafeArea(
+        child: Container(
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            border: Border(top: BorderSide(color: colors.border)),
+          ),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '$title • Color Inspo',
+                          style: TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w800,
+                            color: colors.textPrimary,
+                          ),
+                        ),
+                        Text(
+                          'Tap any color on the finished sticker to load your brush',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: colors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    icon: Icon(Icons.close_rounded, color: colors.textSecondary),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              InteractiveInspoPicker(
+                assetPath: assetPath,
+                colors: colors,
+                height: 290,
+                onColorPicked: (picked) {
+                  widget.canvasController.selectSwatch(
+                    AppSwatch.solid(name: 'Inspo Pick', color: picked),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -177,6 +417,7 @@ class _ColoringStudioScreenState extends State<ColoringStudioScreen> {
       barrierColor: Colors.black.withValues(alpha: 0.14),
       builder: (_) => SwatchesHubSheet(
         controller: widget.canvasController,
+        appState: widget.appState,
         deskColors: colors,
         season: season,
       ),
@@ -193,7 +434,7 @@ class _ColoringStudioScreenState extends State<ColoringStudioScreen> {
     if (bytes == null) return;
 
     final page = widget.canvasController.currentPage;
-    final isProGated = page.isPro && !widget.appState.settings.isProUnlocked;
+    final isProGated = page.isPro && !widget.appState.isPagePurchased(page);
 
     Future<void> persistArtwork() async {
       await widget.appState.saveArtworkToGallery(
@@ -226,6 +467,49 @@ class _ColoringStudioScreenState extends State<ColoringStudioScreen> {
       );
     }
 
+    Future<void> savePhoneGallery() async {
+      final safeName = page.title
+          .replaceAll(RegExp(r'[^a-zA-Z0-9_-]+'), '_')
+          .replaceAll(RegExp(r'^_+|_+$'), '');
+      final fileName =
+          '${safeName.isEmpty ? 'BrushHaven_Art' : safeName}_${DateTime.now().millisecondsSinceEpoch}.png';
+      final ok = await saveImageToPhoneGallery(
+        pngBytes: bytes,
+        fileName: fileName,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            ok
+                ? 'Saved "${page.title}" to your Phone Gallery!'
+                : 'Could not save to Phone Gallery on this device.',
+          ),
+        ),
+      );
+    }
+
+    Future<void> shareArtwork() async {
+      final safeName = page.title
+          .replaceAll(RegExp(r'[^a-zA-Z0-9_-]+'), '_')
+          .replaceAll(RegExp(r'^_+|_+$'), '');
+      final fileName =
+          '${safeName.isEmpty ? 'BrushHaven_Art' : safeName}_${DateTime.now().millisecondsSinceEpoch}.png';
+      final ok = await shareArtworkImage(
+        pngBytes: bytes,
+        fileName: fileName,
+        title: page.title,
+      );
+      if (!mounted || ok) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text('Share dialog is unavailable on this device.'),
+        ),
+      );
+    }
+
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -238,13 +522,14 @@ class _ColoringStudioScreenState extends State<ColoringStudioScreen> {
         effectLabel: widget.canvasController.finishingEffect.label,
         isChallenge: widget.challengeMode,
         isProGated: isProGated,
+        isSticker: page.isSticker,
         onUnlockAndSave: () async {
-          await widget.appState.updateSettings(
-            widget.appState.settings.copyWith(isProUnlocked: true),
-          );
+          await widget.appState.purchasePage(page.id);
           await persistArtwork();
         },
         onSaveConfirmed: persistArtwork,
+        onSaveToPhoneGallery: savePhoneGallery,
+        onShareArtwork: shareArtwork,
       ),
     );
   }
@@ -362,6 +647,7 @@ class _ColoringStudioScreenState extends State<ColoringStudioScreen> {
                                           storyChapter.coloredInspoAssetPath,
                                           width: 26,
                                           height: 32,
+                                          cacheWidth: 96,
                                           fit: BoxFit.cover,
                                         ),
                                       ),
@@ -395,12 +681,199 @@ class _ColoringStudioScreenState extends State<ColoringStudioScreen> {
                               ),
                             ),
                           ),
+                        if (!_hideUi &&
+                            storyChapter == null &&
+                            widget.canvasController.currentPage
+                                    .coloredInspoAssetPath !=
+                                null)
+                          Positioned(
+                            top: 10,
+                            right: 12,
+                            child: Material(
+                              key: const ValueKey('btn_sticker_inspo'),
+                              color: colors.surface.withValues(alpha: 0.94),
+                              elevation: 3,
+                              shadowColor: colors.shadow,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(18),
+                                side: BorderSide(color: colors.border),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: () => _openStickerInspoSheet(
+                                  widget.canvasController.currentPage.title,
+                                  widget.canvasController.currentPage
+                                      .coloredInspoAssetPath!,
+                                  colors,
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    6,
+                                    5,
+                                    10,
+                                    5,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Image.asset(
+                                        widget.canvasController.currentPage
+                                            .coloredInspoAssetPath!,
+                                        width: 28,
+                                        height: 28,
+                                        cacheWidth: 90,
+                                        fit: BoxFit.contain,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            'Color Inspo',
+                                            style: TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: colors.accent,
+                                            ),
+                                          ),
+                                          Text(
+                                            'Tap to pick',
+                                            style: TextStyle(
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: colors.textSecondary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        if (!_hideUi &&
+                            widget.canvasController.currentPage.isBlankCanvas)
+                          Positioned(
+                            top: 10,
+                            right: 12,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Material(
+                                  key: const ValueKey('btn_canvas_format'),
+                                  color: colors.surface.withValues(alpha: 0.96),
+                                  elevation: 1,
+                                  shadowColor:
+                                      Colors.black.withValues(alpha: 0.08),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                    side: BorderSide(color: colors.border),
+                                  ),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: InkWell(
+                                    onTap: () =>
+                                        _openCanvasPresetPicker(colors),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 7,
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            widget.canvasController.canvasPreset
+                                                .icon,
+                                            size: 15,
+                                            color: colors.accent,
+                                          ),
+                                          const SizedBox(width: 5),
+                                          Text(
+                                            widget.canvasController.canvasPreset
+                                                .label,
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: colors.textPrimary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Material(
+                                  key: const ValueKey('btn_add_canvas_sticker'),
+                                  color: colors.accent,
+                                  elevation: 1,
+                                  shadowColor:
+                                      Colors.black.withValues(alpha: 0.08),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: InkWell(
+                                    onTap: () =>
+                                        _openStickerComposerPicker(colors),
+                                    child: const Padding(
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: 11,
+                                        vertical: 7,
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.sticky_note_2_rounded,
+                                            size: 15,
+                                            color: Colors.white,
+                                          ),
+                                          SizedBox(width: 5),
+                                          Text(
+                                            '+ Stickers & Cards',
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                       ],
                     ),
                   ),
+                  if (!_hideUi &&
+                      widget.canvasController.selectedSticker != null)
+                    SelectedStickerControlBar(
+                      sticker: widget.canvasController.selectedSticker!,
+                      colors: colors,
+                      onSizeChanged: (v) =>
+                          widget.canvasController.updateSelectedSticker(
+                        size: v,
+                      ),
+                      onAngleChanged: (v) =>
+                          widget.canvasController.updateSelectedSticker(
+                        angleDeg: v,
+                      ),
+                      onDelete: () =>
+                          widget.canvasController.removeSelectedSticker(),
+                      onDeselect: () =>
+                          widget.canvasController.selectSticker(null),
+                    ),
                   if (!_hideUi)
                     TactileBottomDock(
                       controller: widget.canvasController,
+                      appState: widget.appState,
                       deskColors: colors,
                       mode: mode,
                       onOpenSwatches: () =>

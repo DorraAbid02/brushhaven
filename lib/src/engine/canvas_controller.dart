@@ -1,4 +1,5 @@
 import 'dart:collection';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -31,9 +32,27 @@ class _PageLayerHistory {
 /// Manages coloring pages, active tools, swatches, undo/redo, fill bucket, and eyedropper
 /// with synchronous stroke baking to prevent flicker or lost strokes on rapid tool switches.
 class ColoringCanvasController extends ChangeNotifier {
-  ColoringCanvasController() {
+  ColoringCanvasController({
+    int initialPageIndex = 0,
+    CanvasPreset initialPreset = CanvasPreset.openCanvas,
+    bool deferInitialLoad = false,
+  })  : _pageIndex = initialPageIndex,
+        _canvasPreset = initialPreset {
+    if (!deferInitialLoad) {
+      _warmUpCommonShaders();
+      selectPage(initialPageIndex);
+    } else {
+      _isLoadingPage = false;
+    }
+  }
+
+  /// Ensures the active page art and shaders are prepared when deferred at boot.
+  Future<void> ensurePagePrepared() async {
+    if (_disposed) return;
     _warmUpCommonShaders();
-    selectPage(0);
+    if (!_preparedArts.containsKey(_pageIndex)) {
+      await selectPage(_pageIndex);
+    }
   }
 
   static const int _maxHistory = 20;
@@ -43,10 +62,14 @@ class ColoringCanvasController extends ChangeNotifier {
   final LinkedHashMap<int, PreparedPageArt> _preparedArts = LinkedHashMap();
   final Map<int, _PageLayerHistory> _pageHistories = {};
 
-  int _pageIndex = 0;
+  int _pageIndex;
+  CanvasPreset _canvasPreset;
   bool _isLoadingPage = true;
   bool _disposed = false;
   bool _stayInsideLines = true;
+  final Map<int, List<PlacedSticker>> _pageStickers = {};
+  String? _selectedStickerId;
+  int _stickerCounter = 0;
 
   BrushCategory _selectedCategory = BrushCategory.basic;
   BrushTool _selectedTool = BrushTool.fillBucket;
@@ -94,9 +117,24 @@ class ColoringCanvasController extends ChangeNotifier {
 
   Uint8List? _blendPixelsCache;
   int _blendPixelsPageIndex = -1;
+  void Function(String pageId)? onPageColored;
 
   int get pageIndex => _pageIndex;
   ColoringPageDef get currentPage => ColoringPages.all[_pageIndex];
+  CanvasPreset get canvasPreset => _canvasPreset;
+  Size get canvasLogicalSize =>
+      currentPage.isBlankCanvas ? _canvasPreset.logicalSize : kCanvasLogicalSize;
+  List<PlacedSticker> get currentStickers =>
+      List.unmodifiable(_pageStickers[_pageIndex] ?? const <PlacedSticker>[]);
+  String? get selectedStickerId => _selectedStickerId;
+  PlacedSticker? get selectedSticker {
+    final id = _selectedStickerId;
+    if (id == null) return null;
+    for (final s in _pageStickers[_pageIndex] ?? const <PlacedSticker>[]) {
+      if (s.id == id) return s;
+    }
+    return null;
+  }
   bool get isLoadingPage => _isLoadingPage;
   bool get stayInsideLines => _stayInsideLines;
 
@@ -121,13 +159,21 @@ class ColoringCanvasController extends ChangeNotifier {
 
   bool hasProgressForPage(int index) {
     final history = _pageHistories[index];
-    return history != null && history.currentLayer != null;
+    final stickers = _pageStickers[index];
+    return (history != null && history.currentLayer != null) ||
+        (stickers != null && stickers.isNotEmpty);
   }
 
-  List<int> get inProgressPageIndices => _pageHistories.entries
-      .where((e) => e.value.currentLayer != null)
-      .map((e) => e.key)
-      .toList();
+  List<int> get inProgressPageIndices {
+    final out = <int>{};
+    for (final e in _pageHistories.entries) {
+      if (e.value.currentLayer != null) out.add(e.key);
+    }
+    for (final e in _pageStickers.entries) {
+      if (e.value.isNotEmpty) out.add(e.key);
+    }
+    return out.toList();
+  }
   AppSwatch get baseSwatch => _baseSwatch;
   double get toneShift => _toneShift;
   AppSwatch get selectedSwatch => _baseSwatch.shadedBy(_toneShift);
@@ -183,14 +229,9 @@ class ColoringCanvasController extends ChangeNotifier {
   List<String> toggleFavoriteTool(BrushTool tool) {
     final next = List<BrushTool>.of(_favoriteTools);
     if (next.contains(tool)) {
-      if (next.length > 1) {
-        next.remove(tool);
-      }
+      next.remove(tool);
     } else {
       next.insert(0, tool);
-      if (next.length > 10) {
-        next.removeLast();
-      }
     }
     _favoriteTools = next;
     triggerHaptic();
@@ -261,11 +302,152 @@ class ColoringCanvasController extends ChangeNotifier {
         tileSize: 48,
       );
     }
+    for (final pal in PalettesData.texturePalettes) {
+      for (final sw in pal.swatches) {
+        if (sw.kind == SwatchKind.texture && sw.textureKind != null) {
+          await textures.getOrBuildShader(
+            sw.textureKind!,
+            sw.primaryColor,
+            sw.secondaryColor,
+            tileSize: 64,
+          );
+          await textures.getOrBuildShader(
+            sw.textureKind!,
+            sw.primaryColor,
+            sw.secondaryColor,
+            tileSize: 48,
+          );
+        }
+      }
+    }
+  }
+
+  Future<void> setCanvasPreset(CanvasPreset preset) async {
+    _commitPendingStrokeIfAny();
+    _canvasPreset = preset;
+    if (!currentPage.isBlankCanvas) {
+      notifyListeners();
+      return;
+    }
+    _preparedArts.remove(_pageIndex)?.dispose();
+    final history = _pageHistories[_pageIndex];
+    if (history != null) {
+      history.currentLayer?.dispose();
+      history.currentLayer = null;
+      for (final img in history.undoStack) {
+        img?.dispose();
+      }
+      for (final img in history.redoStack) {
+        img?.dispose();
+      }
+      history.undoStack.clear();
+      history.redoStack.clear();
+    }
+    final list = _pageStickers[_pageIndex];
+    if (list != null) {
+      final sz = canvasLogicalSize;
+      for (int i = 0; i < list.length; i++) {
+        list[i] = list[i].copyWith(
+          position: Offset(
+            list[i].position.dx.clamp(0.0, sz.width),
+            list[i].position.dy.clamp(0.0, sz.height),
+          ),
+        );
+      }
+    }
+    await selectPage(_pageIndex);
+  }
+
+  Future<void> addStickerFromAsset(String assetPath, String label) async {
+    final data = await rootBundle.load(assetPath);
+    final codec = await ui.instantiateImageCodec(
+      data.buffer.asUint8List(),
+      targetWidth: 720,
+    );
+    final frame = await codec.getNextFrame();
+    codec.dispose();
+    if (_disposed) {
+      frame.image.dispose();
+      return;
+    }
+    final sz = canvasLogicalSize;
+    final isCard = assetPath.startsWith('assets/cards/');
+    final defaultSize = math.min(sz.width, sz.height) * (isCard ? 0.78 : 0.42);
+    final sticker = PlacedSticker(
+      id: 'stk_${++_stickerCounter}',
+      assetPath: assetPath,
+      label: label,
+      position: Offset(sz.width / 2, sz.height / 2),
+      size: defaultSize,
+      angleDeg: 0.0,
+      image: frame.image,
+    );
+    final list = _pageStickers.putIfAbsent(_pageIndex, () => <PlacedSticker>[]);
+    list.add(sticker);
+    _selectedStickerId = sticker.id;
+    triggerHaptic();
+    notifyListeners();
+  }
+
+  PlacedSticker? hitTestSticker(Offset logicalPt) {
+    final list = _pageStickers[_pageIndex];
+    if (list == null || list.isEmpty) return null;
+    for (int i = list.length - 1; i >= 0; i--) {
+      final s = list[i];
+      final dx = logicalPt.dx - s.position.dx;
+      final dy = logicalPt.dy - s.position.dy;
+      final rad = -s.angleDeg * math.pi / 180.0;
+      final lx = dx * math.cos(rad) - dy * math.sin(rad);
+      final ly = dx * math.sin(rad) + dy * math.cos(rad);
+      final dims = s.logicalDimensions;
+      if (lx.abs() <= dims.width * 0.52 && ly.abs() <= dims.height * 0.52) {
+        return s;
+      }
+    }
+    return null;
+  }
+
+  void selectSticker(String? id) {
+    if (_selectedStickerId == id) return;
+    _selectedStickerId = id;
+    notifyListeners();
+  }
+
+  void updateSelectedSticker({
+    Offset? position,
+    double? size,
+    double? angleDeg,
+  }) {
+    final id = _selectedStickerId;
+    final list = _pageStickers[_pageIndex];
+    if (id == null || list == null) return;
+    final idx = list.indexWhere((s) => s.id == id);
+    if (idx < 0) return;
+    list[idx] = list[idx].copyWith(
+      position: position,
+      size: size,
+      angleDeg: angleDeg,
+    );
+    notifyListeners();
+  }
+
+  void removeSelectedSticker() {
+    final id = _selectedStickerId;
+    final list = _pageStickers[_pageIndex];
+    if (id == null || list == null) return;
+    final idx = list.indexWhere((s) => s.id == id);
+    if (idx < 0) return;
+    (list[idx].image as ui.Image?)?.dispose();
+    list.removeAt(idx);
+    _selectedStickerId = null;
+    triggerHaptic();
+    notifyListeners();
   }
 
   Future<void> selectPage(int index) async {
     _commitPendingStrokeIfAny();
     _pageIndex = index;
+    _selectedStickerId = null;
     _pageHistories.putIfAbsent(index, () => _PageLayerHistory());
 
     final page = ColoringPages.all[index];
@@ -289,14 +471,36 @@ class ColoringCanvasController extends ChangeNotifier {
       return;
     }
 
+    final targetSize = canvasLogicalSize;
+    if (page.isBlankCanvas) {
+      final blankArt = FloodFillEngine.prepareBlankArtSync(
+        width: targetSize.width.toInt(),
+        height: targetSize.height.toInt(),
+      );
+      if (_preparedArts.length >= _maxPreparedArtCache) {
+        final oldestKey = _preparedArts.keys.first;
+        if (oldestKey != _pageIndex) {
+          _preparedArts.remove(oldestKey)?.dispose();
+        }
+      }
+      _preparedArts[index] = blankArt;
+      _isLoadingPage = false;
+      if (_selectedTool.isBlendTool) {
+        _refreshBlendPixelsCache();
+      }
+      notifyListeners();
+      return;
+    }
+
     _isLoadingPage = true;
     notifyListeners();
 
     final art = await FloodFillEngine.preparePageArt(
-      width: kCanvasLogicalSize.width.toInt(),
-      height: kCanvasLogicalSize.height.toInt(),
+      width: targetSize.width.toInt(),
+      height: targetSize.height.toInt(),
       drawLineArt: page.drawLineArt,
       assetPath: page.assetPath,
+      isSticker: page.isSticker,
     );
 
     if (_disposed) {
@@ -401,7 +605,7 @@ class ColoringCanvasController extends ChangeNotifier {
   }
 
   void setBrushSize(double size) {
-    _brushSize = size.clamp(2.0, 64.0);
+    _brushSize = size.clamp(1.0, 64.0);
     notifyListeners();
   }
 
@@ -422,25 +626,31 @@ class ColoringCanvasController extends ChangeNotifier {
 
   Future<void> setToneShift(double shift) async {
     _toneShift = shift.clamp(-1.0, 1.0);
+    notifyListeners();
     final active = selectedSwatch;
+    bool warmed = false;
     if (active.kind == SwatchKind.texture && active.textureKind != null) {
-      await textures.getTileImage(
+      await textures.getOrBuildShader(
         active.textureKind!,
         active.primaryColor,
         active.secondaryColor,
         tileSize: 64,
       );
-      await textures.getTileImage(
+      await textures.getOrBuildShader(
         active.textureKind!,
         active.primaryColor,
         active.secondaryColor,
         tileSize: 48,
       );
+      warmed = true;
     }
     if (_isTextureBrush(_selectedTool)) {
       await _warmSelectedTextureForBrush(_selectedTool);
+      warmed = true;
     }
-    notifyListeners();
+    if (warmed && !_disposed) {
+      notifyListeners();
+    }
   }
 
   void setActivePalette(SwatchPalette palette) {
@@ -457,22 +667,6 @@ class ColoringCanvasController extends ChangeNotifier {
     _baseSwatch = swatch;
     if (resetTone) _toneShift = 0.0;
     if (palette != null) _activePalette = palette;
-
-    final active = selectedSwatch;
-    if (active.kind == SwatchKind.texture && active.textureKind != null) {
-      await textures.getTileImage(
-        active.textureKind!,
-        active.primaryColor,
-        active.secondaryColor,
-        tileSize: 64,
-      );
-      await textures.getTileImage(
-        active.textureKind!,
-        active.primaryColor,
-        active.secondaryColor,
-        tileSize: 48,
-      );
-    }
     if (_selectedTool == BrushTool.eraser ||
         _selectedTool == BrushTool.eyedropper) {
       _selectedTool = _lastPaintingTool == BrushTool.eraser
@@ -481,6 +675,25 @@ class ColoringCanvasController extends ChangeNotifier {
       _selectedCategory = _selectedTool.category;
     }
     notifyListeners();
+
+    final active = selectedSwatch;
+    if (active.kind == SwatchKind.texture && active.textureKind != null) {
+      await textures.getOrBuildShader(
+        active.textureKind!,
+        active.primaryColor,
+        active.secondaryColor,
+        tileSize: 64,
+      );
+      await textures.getOrBuildShader(
+        active.textureKind!,
+        active.primaryColor,
+        active.secondaryColor,
+        tileSize: 48,
+      );
+      if (!_disposed) {
+        notifyListeners();
+      }
+    }
   }
 
   void addCustomAppSwatch(AppSwatch swatch) {
@@ -659,7 +872,7 @@ class ColoringCanvasController extends ChangeNotifier {
     final art = currentArt;
     final symPoints = SymmetryGeometry.mirrorPoints(
       clamped,
-      kCanvasLogicalSize,
+      canvasLogicalSize,
       _symmetryMode,
     );
     final symMasks = <FloodFillResult?>[];
@@ -689,8 +902,8 @@ class ColoringCanvasController extends ChangeNotifier {
       clipMask: clipMask,
       symmetryClipMasks: symMasks,
       blendSourcePixels: blendPixels,
-      blendWidth: art?.width ?? kCanvasLogicalSize.width.toInt(),
-      blendHeight: art?.height ?? kCanvasLogicalSize.height.toInt(),
+      blendWidth: art?.width ?? canvasLogicalSize.width.toInt(),
+      blendHeight: art?.height ?? canvasLogicalSize.height.toInt(),
       paperColor: _paperColor,
       points: [clamped],
     );
@@ -782,8 +995,8 @@ class ColoringCanvasController extends ChangeNotifier {
   }
 
   Offset _clampToCanvas(Offset p) => Offset(
-        p.dx.clamp(0.0, kCanvasLogicalSize.width - 1),
-        p.dy.clamp(0.0, kCanvasLogicalSize.height - 1),
+        p.dx.clamp(0.0, canvasLogicalSize.width - 1),
+        p.dy.clamp(0.0, canvasLogicalSize.height - 1),
       );
 
   Future<void> _prepareEyedropperCache() async {
@@ -803,8 +1016,8 @@ class ColoringCanvasController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    final w = kCanvasLogicalSize.width.toInt();
-    final h = kCanvasLogicalSize.height.toInt();
+    final w = canvasLogicalSize.width.toInt();
+    final h = canvasLogicalSize.height.toInt();
     final x = pt.dx.round().clamp(0, w - 1);
     final y = pt.dy.round().clamp(0, h - 1);
     final idx = (y * w + x) * 4;
@@ -834,7 +1047,7 @@ class ColoringCanvasController extends ChangeNotifier {
 
     final symPoints = SymmetryGeometry.mirrorPoints(
       tapPoint,
-      kCanvasLogicalSize,
+      canvasLogicalSize,
       _symmetryMode,
     );
     final seenRegions = <int>{};
@@ -919,12 +1132,16 @@ class ColoringCanvasController extends ChangeNotifier {
 
     final branches = SymmetryGeometry.expandPoints(
       stroke.points,
-      kCanvasLogicalSize,
+      canvasLogicalSize,
       stroke.symmetryMode,
     );
 
+    final stickerMask = currentArt?.stickerBaseImage;
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder, fullRect);
+    if (stickerMask != null) {
+      canvas.saveLayer(fullRect, Paint());
+    }
 
     // Handle eraser with region masking cleanly first if needed
     if (stroke.tool == BrushTool.eraser && stroke.clipMask != null) {
@@ -987,6 +1204,15 @@ class ColoringCanvasController extends ChangeNotifier {
       }
     }
 
+    if (stickerMask != null) {
+      canvas.drawImage(
+        stickerMask,
+        Offset.zero,
+        Paint()..blendMode = BlendMode.dstIn,
+      );
+      canvas.restore();
+    }
+
     final picture = recorder.endRecording();
     final nextImage = picture.toImageSync(w, h);
     picture.dispose();
@@ -1006,6 +1232,12 @@ class ColoringCanvasController extends ChangeNotifier {
 
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder, rect);
+    canvas.clipRect(rect);
+    final stickerMask = art.stickerBaseImage;
+    if (stickerMask != null) {
+      // Transparent PNG sticker export: preserve alpha == 0 outside die-cut border
+      canvas.saveLayer(rect, Paint());
+    }
     canvas.drawRect(rect, Paint()..color = _paperColor);
     PaperAndEffectsHelper.paintPaperTexture(
       canvas,
@@ -1022,6 +1254,39 @@ class ColoringCanvasController extends ChangeNotifier {
       _effectIntensity,
     );
     canvas.drawImage(art.outlineOverlay, Offset.zero, Paint());
+    final lightPaper = _paperColor.computeLuminance() > 0.5;
+    for (final sticker in currentStickers) {
+      final img = sticker.image as ui.Image?;
+      if (img == null) continue;
+      canvas.save();
+      canvas.translate(sticker.position.dx, sticker.position.dy);
+      canvas.rotate(sticker.angleDeg * math.pi / 180.0);
+      final dims = sticker.logicalDimensions;
+      final dst = Rect.fromCenter(
+        center: Offset.zero,
+        width: dims.width,
+        height: dims.height,
+      );
+      final paint = Paint()..filterQuality = FilterQuality.high;
+      if (sticker.isCardAsset && lightPaper) {
+        paint.blendMode = BlendMode.multiply;
+      }
+      canvas.drawImageRect(
+        img,
+        Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+        dst,
+        paint,
+      );
+      canvas.restore();
+    }
+    if (stickerMask != null) {
+      canvas.drawImage(
+        stickerMask,
+        Offset.zero,
+        Paint()..blendMode = BlendMode.dstIn,
+      );
+      canvas.restore();
+    }
     final picture = recorder.endRecording();
     final img = await picture.toImage(w, h);
     picture.dispose();
@@ -1041,6 +1306,9 @@ class ColoringCanvasController extends ChangeNotifier {
     }
     history.redoStack.clear();
     history.currentLayer = nextImage;
+    if (nextImage != null) {
+      onPageColored?.call(currentPage.id);
+    }
     if (_selectedTool.isBlendTool) {
       _refreshBlendPixelsCache();
     }
@@ -1075,14 +1343,113 @@ class ColoringCanvasController extends ChangeNotifier {
 
   void clearCurrentPage() {
     _activeStroke = null;
+    final list = _pageStickers.remove(_pageIndex);
+    if (list != null) {
+      for (final s in list) {
+        (s.image as ui.Image?)?.dispose();
+      }
+    }
+    _selectedStickerId = null;
     final history = _pageHistories[_pageIndex];
-    if (history == null || history.currentLayer == null) return;
+    if (history == null || history.currentLayer == null) {
+      notifyListeners();
+      return;
+    }
     _pushUndoAndSetLayer(history, null);
+  }
+
+  void resetPageToBlank(int index) {
+    if (index == _pageIndex) {
+      clearCurrentPage();
+      return;
+    }
+    final list = _pageStickers.remove(index);
+    if (list != null) {
+      for (final s in list) {
+        (s.image as ui.Image?)?.dispose();
+      }
+    }
+    final history = _pageHistories[index];
+    if (history == null || history.currentLayer == null) return;
+    history.undoStack.add(history.currentLayer);
+    if (history.undoStack.length > _maxHistory) {
+      final evicted = history.undoStack.removeAt(0);
+      evicted?.dispose();
+    }
+    history.redoStack.clear();
+    history.currentLayer = null;
+    notifyListeners();
+  }
+
+  /// Clears all in-memory coloring layers, stickers, recent/custom swatches,
+  /// and per-user tool preferences when switching or signing out of an account.
+  void resetForAccountSwitch() {
+    _activeStroke = null;
+    _selectedStickerId = null;
+    _eyedropperPoint = null;
+    _eyedropperColor = null;
+    _eyedropperCache = null;
+    _blendPixelsCache = null;
+    _blendPixelsPageIndex = -1;
+
+    for (final list in _pageStickers.values) {
+      for (final s in list) {
+        (s.image as ui.Image?)?.dispose();
+      }
+    }
+    _pageStickers.clear();
+
+    for (final history in _pageHistories.values) {
+      history.dispose();
+    }
+    _pageHistories.clear();
+
+    _recentSwatches.clear();
+    _customPalettes.clear();
+    _customSwatches
+      ..clear()
+      ..addAll(PalettesData.initialCustomSwatches);
+    _favoriteTools = const [
+      BrushTool.fillBucket,
+      BrushTool.waxCrayon,
+      BrushTool.softPastel,
+      BrushTool.wetWash,
+      BrushTool.softRound,
+      BrushTool.smudgeFinger,
+    ];
+    _canvasPreset = CanvasPreset.openCanvas;
+    _workspaceMode = WorkspaceMode.studio;
+    _stayInsideLines = true;
+    _brushSize = 22.0;
+    _brushOpacity = 1.0;
+    _tipShape = BrushTipShape.round;
+    _brushAngleDeg = 35.0;
+    _paperColor = Colors.white;
+    _paperTexture = PaperTextureKind.coldPress;
+    _finishingEffect = FinishingEffectKind.none;
+    _effectIntensity = 0.65;
+    _symmetryMode = SymmetryMode.off;
+    _hapticsEnabled = true;
+    _confirmClear = true;
+    _gestureShortcuts = true;
+    _hasAppliedInitialSettings = false;
+
+    if (_pageIndex != 0) {
+      selectPage(0);
+    } else {
+      notifyListeners();
+    }
   }
 
   @override
   void dispose() {
     _disposed = true;
+    for (final list in _pageStickers.values) {
+      for (final s in list) {
+        (s.image as ui.Image?)?.dispose();
+      }
+    }
+    _pageStickers.clear();
     for (final art in _preparedArts.values) {
       art.dispose();
     }

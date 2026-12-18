@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.1.0+2
+version: 1.2.0+3
 
 environment:
   sdk: ^3.14.2
@@ -68,11 +68,30 @@ flutter:
 
   assets:
     - assets/coloring_pages/
+    - assets/coloring_pages/free/anime/
+    - assets/coloring_pages/free/gacha/
+    - assets/coloring_pages/free/portrait/
+    - assets/coloring_pages/pro/anime/
+    - assets/coloring_pages/pro/gacha/
+    - assets/coloring_pages/pro/portrait/
+    - assets/coloring_pages/animals/
+    - assets/coloring_pages/christmas/
+    - assets/coloring_pages/pro_edition/
+    - assets/cards/birthday/
+    - assets/cards/christmas/
+    - assets/stickers/christmas/
+    - assets/stickers/christmas_colored/
+    - assets/stickers/fall/
+    - assets/stickers/spring/
+    - assets/stickers/summer/
+    - assets/stickers/anime/
     - assets/icon/
     - assets/stories/barnaby_bakery/
     - assets/stories/alchemist_sanctuary/
     - assets/stories/clockwork_reef/
     - assets/stories/thornwood_whispers/
+    - assets/stories/little_lantern_christmas/
+    - assets/stories/dragonball_beerus/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

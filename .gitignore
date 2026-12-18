@@ -46,3 +46,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Local unoptimized source artwork dropbox (converted copies live in assets/)
+Library/

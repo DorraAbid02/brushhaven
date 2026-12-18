@@ -17,17 +17,45 @@ class ColoringPageThumbnail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (page.assetPath != null) {
-      return ColoredBox(
-        color: Colors.white,
-        child: Image.asset(
-          page.assetPath!,
-          fit: BoxFit.contain,
-          filterQuality: FilterQuality.medium,
+      if (page.isSticker) {
+        return RepaintBoundary(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              const CustomPaint(
+                painter: TransparencyCheckerboardPainter(cellSize: 10),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(6),
+                child: Image.asset(
+                  page.assetPath!,
+                  fit: BoxFit.contain,
+                  cacheWidth: 320,
+                  gaplessPlayback: true,
+                  filterQuality: FilterQuality.low,
+                ),
+              ),
+            ],
+          ),
+        );
+      }
+      return RepaintBoundary(
+        child: ColoredBox(
+          color: Colors.white,
+          child: Image.asset(
+            page.assetPath!,
+            fit: BoxFit.contain,
+            cacheWidth: 320,
+            gaplessPlayback: true,
+            filterQuality: FilterQuality.low,
+          ),
         ),
       );
     }
-    return CustomPaint(
-      painter: _VectorThumbPainter(page),
+    return RepaintBoundary(
+      child: CustomPaint(
+        painter: _VectorThumbPainter(page),
+      ),
     );
   }
 }
@@ -70,8 +98,9 @@ class InProgressArtworkPreview extends StatelessWidget {
     final art = canvasController.preparedArtForPage(pageIndex);
     final outlineOverlay = art?.outlineOverlay;
 
-    return Center(
-      child: AspectRatio(
+    return RepaintBoundary(
+      child: Center(
+        child: AspectRatio(
         aspectRatio: kCanvasLogicalSize.width / kCanvasLogicalSize.height,
         child: Stack(
           fit: StackFit.expand,
@@ -84,6 +113,7 @@ class InProgressArtworkPreview extends StatelessWidget {
                 effectIntensity: canvasController.effectIntensity,
                 layer: layer,
                 outlineOverlay: outlineOverlay,
+                stickerBaseImage: art?.stickerBaseImage,
                 vectorFallbackPage: outlineOverlay == null ? page : null,
               ),
             ),
@@ -98,11 +128,14 @@ class InProgressArtworkPreview extends StatelessWidget {
                 child: Image.asset(
                   page.assetPath!,
                   fit: BoxFit.fill,
-                  filterQuality: FilterQuality.medium,
+                  cacheWidth: 320,
+                  gaplessPlayback: true,
+                  filterQuality: FilterQuality.low,
                 ),
               ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -116,6 +149,7 @@ class _InProgressCompositePainter extends CustomPainter {
     required this.effectIntensity,
     required this.layer,
     required this.outlineOverlay,
+    required this.stickerBaseImage,
     required this.vectorFallbackPage,
   });
 
@@ -125,11 +159,16 @@ class _InProgressCompositePainter extends CustomPainter {
   final double effectIntensity;
   final ui.Image layer;
   final ui.Image? outlineOverlay;
+  final ui.Image? stickerBaseImage;
   final ColoringPageDef? vectorFallbackPage;
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
+    if (stickerBaseImage != null) {
+      const TransparencyCheckerboardPainter(cellSize: 10).paint(canvas, size);
+      canvas.saveLayer(rect, Paint());
+    }
     canvas.drawRect(rect, Paint()..color = paperColor);
     PaperAndEffectsHelper.paintPaperTexture(canvas, size, paperTexture);
 
@@ -162,12 +201,29 @@ class _InProgressCompositePainter extends CustomPainter {
     } else if (vectorFallbackPage?.drawLineArt != null) {
       vectorFallbackPage!.drawLineArt!(canvas, size);
     }
+    if (stickerBaseImage != null) {
+      canvas.drawImageRect(
+        stickerBaseImage!,
+        Rect.fromLTWH(
+          0,
+          0,
+          stickerBaseImage!.width.toDouble(),
+          stickerBaseImage!.height.toDouble(),
+        ),
+        rect,
+        Paint()
+          ..blendMode = BlendMode.dstIn
+          ..filterQuality = FilterQuality.medium,
+      );
+      canvas.restore();
+    }
   }
 
   @override
   bool shouldRepaint(covariant _InProgressCompositePainter oldDelegate) =>
       oldDelegate.layer != layer ||
       oldDelegate.outlineOverlay != outlineOverlay ||
+      oldDelegate.stickerBaseImage != stickerBaseImage ||
       oldDelegate.paperColor != paperColor ||
       oldDelegate.paperTexture != paperTexture ||
       oldDelegate.finishingEffect != finishingEffect ||

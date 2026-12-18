@@ -83,11 +83,30 @@ class EventsTab extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
-                      SwatchPreviewTile(
-                        swatch: event.featuredSwatch,
-                        size: 48,
-                        borderRadius: 14,
-                      ),
+                      if (event.id == 'ev_winter_frost')
+                        Container(
+                          width: 52,
+                          height: 52,
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: colors.surface,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: event.accentColor.withValues(alpha: 0.25),
+                            ),
+                          ),
+                          child: Image.asset(
+                            'assets/stickers/christmas_colored/cocoa_mug.png',
+                            fit: BoxFit.contain,
+                            cacheWidth: 160,
+                          ),
+                        )
+                      else
+                        SwatchPreviewTile(
+                          swatch: event.featuredSwatch,
+                          size: 48,
+                          borderRadius: 14,
+                        ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -118,7 +137,7 @@ class EventsTab extends StatelessWidget {
                         style: FilledButton.styleFrom(
                           backgroundColor: joined
                               ? event.accentColor
-                              : Colors.white,
+                              : colors.surfaceMuted,
                           foregroundColor:
                               joined ? Colors.white : event.accentColor,
                         ),
@@ -177,7 +196,7 @@ class EventsTab extends StatelessWidget {
                         child: LinearProgressIndicator(
                           value: progress,
                           minHeight: 7,
-                          backgroundColor: const Color(0xFFF1F5F9),
+                          backgroundColor: colors.surfaceMuted,
                           valueColor: AlwaysStoppedAnimation(event.accentColor),
                         ),
                       ),
@@ -201,7 +220,7 @@ class EventsTab extends StatelessWidget {
                                   size: 19,
                                   color: checked
                                       ? event.accentColor
-                                      : const Color(0xFF94A3B8),
+                                      : colors.textSecondary,
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
@@ -213,8 +232,8 @@ class EventsTab extends StatelessWidget {
                                           ? TextDecoration.lineThrough
                                           : null,
                                       color: checked
-                                          ? const Color(0xFF94A3B8)
-                                          : const Color(0xFF334155),
+                                          ? colors.textSecondary
+                                          : colors.textPrimary,
                                     ),
                                   ),
                                 ),
