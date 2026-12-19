@@ -1330,11 +1330,19 @@ void main() {
       await tester.pump(const Duration(milliseconds: 120));
       await tester.tap(find.byKey(const ValueKey('pick_colored_sticker_0')));
       await tester.pump();
-      await tester.runAsync(() async {
-        await Future<void>.delayed(const Duration(milliseconds: 500));
-      });
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      for (int i = 0; i < 30; i++) {
+        if (find
+            .byKey(const ValueKey('selected_sticker_controls'))
+            .evaluate()
+            .isNotEmpty) {
+          break;
+        }
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 150));
+        });
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+      }
       expect(
         find.byKey(const ValueKey('selected_sticker_controls')),
         findsOneWidget,
