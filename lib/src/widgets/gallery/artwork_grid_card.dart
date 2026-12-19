@@ -6,7 +6,6 @@ import '../../engine/canvas_controller.dart';
 import '../../models/app_models.dart';
 import '../../theme/art_desk_theme.dart';
 import '../page_thumbnail.dart';
-import '../saved_artwork_image.dart';
 import '../workspace/pro_unlock_sheet.dart';
 import '../workspace/story_packs_paywall_sheet.dart';
 
@@ -63,15 +62,7 @@ class ArtworkGridCard extends StatelessWidget {
                     children: [
                       ClipRRect(
                         borderRadius: BorderRadius.circular(12),
-                        child: page.isSticker
-                            ? ColoringPageThumbnail(page: page)
-                            : ColoredBox(
-                                color: Colors.white,
-                                child: Padding(
-                                  padding: const EdgeInsets.all(6),
-                                  child: ColoringPageThumbnail(page: page),
-                                ),
-                              ),
+                        child: ColoringPageThumbnail(page: page),
                       ),
                     if (showProBadge)
                       PositionedDirectional(
@@ -297,7 +288,7 @@ class MyWorksStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final inProgress = canvasController.inProgressPageIndices;
-    final saved = appState.gallery;
+    final saved = appState.gallery.where((a) => a.isColoredWork).toList();
 
     final entries = <_WorkThumbEntry>[
       for (final idx in inProgress)
@@ -382,30 +373,22 @@ class MyWorksStrip extends StatelessWidget {
                         children: [
                           ClipRRect(
                             borderRadius: BorderRadius.circular(10),
-                            child: ColoredBox(
-                              color: Colors.white,
-                              child: item.savedArtwork != null
-                                  ? ColoredBox(
-                                      color: Colors.white,
-                                      child: buildSavedArtworkImage(
-                                        imagePath: item.savedArtwork!.imagePath,
-                                        memoryBytes: appState
-                                            .getInMemoryArtworkBytes(
-                                                item.savedArtwork!.id),
-                                        fit: BoxFit.contain,
-                                        fallbackBuilder: (_) =>
-                                            ColoringPageThumbnail(page: safePage),
-                                      ),
-                                    )
-                                  : Padding(
-                                      padding: const EdgeInsets.all(4),
-                                      child: InProgressArtworkPreview(
-                                        page: safePage,
-                                        pageIndex: item.pageIndex,
-                                        canvasController: canvasController,
-                                      ),
-                                    ),
-                            ),
+                            child: item.savedArtwork != null
+                                ? SavedWorkCanvasPreview(
+                                    item: item.savedArtwork!,
+                                    memoryBytes: appState
+                                        .getInMemoryArtworkBytes(
+                                            item.savedArtwork!.id),
+                                    cacheWidth: 260,
+                                    borderRadius: 10,
+                                    fallbackBuilder: (_) =>
+                                        ColoringPageThumbnail(page: safePage),
+                                  )
+                                : InProgressArtworkPreview(
+                                    page: safePage,
+                                    pageIndex: item.pageIndex,
+                                    canvasController: canvasController,
+                                  ),
                           ),
                           Positioned(
                             top: 4,

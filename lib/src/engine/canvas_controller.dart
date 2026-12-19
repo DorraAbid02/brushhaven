@@ -1,6 +1,7 @@
 import 'dart:collection';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../data/coloring_pages.dart';
@@ -124,8 +125,16 @@ class ColoringCanvasController extends ChangeNotifier {
   CanvasPreset get canvasPreset => _canvasPreset;
   Size get canvasLogicalSize =>
       currentPage.isBlankCanvas ? _canvasPreset.logicalSize : kCanvasLogicalSize;
+  Size logicalSizeForPage(int index) =>
+      (index >= 0 &&
+              index < ColoringPages.all.length &&
+              ColoringPages.all[index].isBlankCanvas)
+          ? _canvasPreset.logicalSize
+          : kCanvasLogicalSize;
   List<PlacedSticker> get currentStickers =>
       List.unmodifiable(_pageStickers[_pageIndex] ?? const <PlacedSticker>[]);
+  List<PlacedSticker> stickersForPage(int index) =>
+      List.unmodifiable(_pageStickers[index] ?? const <PlacedSticker>[]);
   String? get selectedStickerId => _selectedStickerId;
   PlacedSticker? get selectedSticker {
     final id = _selectedStickerId;
@@ -1295,6 +1304,209 @@ class ColoringCanvasController extends ChangeNotifier {
     return byteData?.buffer.asUint8List();
   }
 
+  /// Captures the editable transparent paint layer, paper/finish settings, and stickers
+  /// so any saved version can be reopened and continued later in Studio.
+  Future<EditableCanvasSnapshot?> exportEditableSnapshot() async {
+    _commitPendingStrokeIfAny();
+    final history = _pageHistories[_pageIndex];
+    Uint8List? paintLayerBytes;
+    if (history?.currentLayer != null) {
+      final bd = await history!.currentLayer!.toByteData(
+        format: ui.ImageByteFormat.png,
+      );
+      paintLayerBytes = bd?.buffer.asUint8List();
+    }
+    final stickers = currentStickers
+        .map(
+          (s) => <String, dynamic>{
+            'assetPath': s.assetPath,
+            'label': s.label,
+            'dx': s.position.dx,
+            'dy': s.position.dy,
+            'size': s.size,
+            'angleDeg': s.angleDeg,
+          },
+        )
+        .toList(growable: false);
+    return EditableCanvasSnapshot(
+      paintLayerBytes: paintLayerBytes,
+      paperColorValue: _paperColor.toARGB32(),
+      paperTextureIndex: _paperTexture.index,
+      finishingEffectIndex: _finishingEffect.index,
+      effectIntensity: _effectIntensity,
+      canvasPresetIndex: _canvasPreset.index,
+      stickers: stickers,
+    );
+  }
+
+  /// Restores a previously saved [GalleryArtwork] (its exact transparent paint layer,
+  /// paper tone, texture, finishing effect, canvas format, and stickers) into Studio.
+  Future<void> restoreSavedArtwork(
+    GalleryArtwork artwork, {
+    Uint8List? layerBytes,
+    Uint8List? compositeFallbackBytes,
+  }) async {
+    _commitPendingStrokeIfAny();
+    final idx = ColoringPages.resolvePageIndex(
+      pageId: artwork.pageId,
+      pageTitle: artwork.pageTitle,
+      fallbackIndex: artwork.pageIndex,
+    );
+
+    if (artwork.canvasPresetIndex != null) {
+      final nextPreset = CanvasPreset.values[
+          artwork.canvasPresetIndex!.clamp(0, CanvasPreset.values.length - 1)];
+      if (_canvasPreset != nextPreset) {
+        _canvasPreset = nextPreset;
+        if (ColoringPages.all[idx].isBlankCanvas) {
+          _preparedArts.remove(idx)?.dispose();
+        }
+      }
+    }
+    if (artwork.paperColorValue != null) {
+      _paperColor = Color(artwork.paperColorValue!);
+    }
+    if (artwork.paperTextureIndex != null) {
+      _paperTexture = PaperTextureKind.values[artwork.paperTextureIndex!
+          .clamp(0, PaperTextureKind.values.length - 1)];
+    }
+    if (artwork.finishingEffectIndex != null) {
+      _finishingEffect = FinishingEffectKind.values[artwork
+          .finishingEffectIndex!
+          .clamp(0, FinishingEffectKind.values.length - 1)];
+    }
+    if (artwork.effectIntensity != null) {
+      _effectIntensity = artwork.effectIntensity!.clamp(0.0, 1.0);
+    }
+
+    await selectPage(idx);
+    if (_disposed || _pageIndex != idx) return;
+
+    final existingStickers = _pageStickers.remove(idx);
+    if (existingStickers != null) {
+      for (final s in existingStickers) {
+        (s.image as ui.Image?)?.dispose();
+      }
+    }
+    _selectedStickerId = null;
+
+    if (artwork.stickersJson.isNotEmpty) {
+      final restoredList = <PlacedSticker>[];
+      for (final raw in artwork.stickersJson) {
+        final assetPath = raw['assetPath'] as String? ?? '';
+        if (assetPath.isEmpty) continue;
+        try {
+          final data = await rootBundle.load(assetPath);
+          final codec = await ui.instantiateImageCodec(
+            data.buffer.asUint8List(),
+            targetWidth: 720,
+          );
+          final frame = await codec.getNextFrame();
+          codec.dispose();
+          if (_disposed) {
+            frame.image.dispose();
+            return;
+          }
+          restoredList.add(
+            PlacedSticker(
+              id: 'stk_${++_stickerCounter}',
+              assetPath: assetPath,
+              label: raw['label'] as String? ?? 'Sticker',
+              position: Offset(
+                (raw['dx'] as num?)?.toDouble() ?? canvasLogicalSize.width / 2,
+                (raw['dy'] as num?)?.toDouble() ?? canvasLogicalSize.height / 2,
+              ),
+              size: (raw['size'] as num?)?.toDouble() ?? 360.0,
+              angleDeg: (raw['angleDeg'] as num?)?.toDouble() ?? 0.0,
+              image: frame.image,
+            ),
+          );
+        } catch (_) {}
+      }
+      if (restoredList.isNotEmpty) {
+        _pageStickers[idx] = restoredList;
+      }
+    }
+
+    final history = _pageHistories.putIfAbsent(idx, () => _PageLayerHistory());
+    ui.Image? restoredLayer;
+    if (layerBytes != null && layerBytes.isNotEmpty) {
+      try {
+        final codec = await ui.instantiateImageCodec(layerBytes);
+        final frame = await codec.getNextFrame();
+        restoredLayer = frame.image;
+        codec.dispose();
+      } catch (_) {}
+    } else if (compositeFallbackBytes != null &&
+        compositeFallbackBytes.isNotEmpty) {
+      restoredLayer = await _extractFallbackPaintLayer(
+        compositeFallbackBytes,
+        targetWidth: canvasLogicalSize.width.toInt(),
+        targetHeight: canvasLogicalSize.height.toInt(),
+      );
+    }
+
+    if (_disposed) {
+      restoredLayer?.dispose();
+      return;
+    }
+
+    for (final img in history.undoStack) {
+      img?.dispose();
+    }
+    history.undoStack.clear();
+    for (final img in history.redoStack) {
+      img?.dispose();
+    }
+    history.redoStack.clear();
+    history.currentLayer?.dispose();
+    history.currentLayer = restoredLayer;
+
+    if (_selectedTool.isBlendTool) {
+      _refreshBlendPixelsCache();
+    }
+    notifyListeners();
+  }
+
+  Future<ui.Image?> _extractFallbackPaintLayer(
+    Uint8List pngBytes, {
+    required int targetWidth,
+    required int targetHeight,
+  }) async {
+    try {
+      final codec = await ui.instantiateImageCodec(
+        pngBytes,
+        targetWidth: targetWidth,
+        targetHeight: targetHeight,
+      );
+      final frame = await codec.getNextFrame();
+      final img = frame.image;
+      codec.dispose();
+      final bd = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
+      img.dispose();
+      if (bd == null) return null;
+      final outRgba = kIsWeb
+          ? _stripWhitePaperPixels(bd.buffer.asUint8List())
+          : await compute(_stripWhitePaperPixels, bd.buffer.asUint8List());
+      if (outRgba == null) return null;
+      final buffer = await ui.ImmutableBuffer.fromUint8List(outRgba);
+      final descriptor = ui.ImageDescriptor.raw(
+        buffer,
+        width: targetWidth,
+        height: targetHeight,
+        pixelFormat: ui.PixelFormat.rgba8888,
+      );
+      final rawCodec = await descriptor.instantiateCodec();
+      final outFrame = await rawCodec.getNextFrame();
+      rawCodec.dispose();
+      descriptor.dispose();
+      buffer.dispose();
+      return outFrame.image;
+    } catch (_) {
+      return null;
+    }
+  }
+
   void _pushUndoAndSetLayer(_PageLayerHistory history, ui.Image? nextImage) {
     history.undoStack.add(history.currentLayer);
     if (history.undoStack.length > _maxHistory) {
@@ -1461,4 +1673,26 @@ class ColoringCanvasController extends ChangeNotifier {
     textures.dispose();
     super.dispose();
   }
+}
+
+Uint8List? _stripWhitePaperPixels(Uint8List rgba) {
+  final out = Uint8List.fromList(rgba);
+  int coloredPixels = 0;
+  for (int i = 0; i < out.length; i += 4) {
+    final r = out[i];
+    final g = out[i + 1];
+    final b = out[i + 2];
+    final a = out[i + 3];
+    if (a == 0) continue;
+    final minC = math.min(r, math.min(g, b));
+    final maxC = math.max(r, math.max(g, b));
+    // Strip pure white paper & neutral grayscale outline fringes so older saved
+    // works recover only painted pigment without ghosting black/gray line art.
+    if ((maxC - minC) <= 16) {
+      out[i + 3] = 0;
+    } else if (a > 24) {
+      coloredPixels++;
+    }
+  }
+  return coloredPixels >= 40 ? out : null;
 }

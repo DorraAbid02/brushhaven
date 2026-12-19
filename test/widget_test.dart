@@ -13,6 +13,7 @@ import 'package:coloring_app/src/data/stories_data.dart';
 import 'package:coloring_app/src/engine/app_state_controller.dart';
 import 'package:coloring_app/src/engine/canvas_controller.dart';
 import 'package:coloring_app/src/l10n/app_strings.dart';
+import 'package:coloring_app/src/models/app_models.dart';
 import 'package:coloring_app/src/models/coloring_models.dart';
 import 'package:coloring_app/src/screens/daily_challenge_tab.dart';
 import 'package:coloring_app/src/theme/art_desk_theme.dart';
@@ -2670,6 +2671,300 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 220));
       expect(storiesController.offset, 0.0);
+    },
+  );
+
+  testWidgets(
+    'My Works artwork tap opens UI/UX preview sheet with Open Studio CTA and 3 equal action tiles',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 2340);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      mockStorage['u_guest_cs_gallery_v1'] = jsonEncode([
+        {
+          'id': 'art_demo_1',
+          'pageIndex': 0,
+          'pageTitle': 'Anime Illustration #1',
+          'imagePath': '',
+          'createdAtIso': '2026-12-19T10:00:00.000',
+          'isFavorite': false,
+          'sourceTag': 'studio',
+        },
+      ]);
+
+      await tester.pumpWidget(const ColoringStudioApp());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+
+      // Enter Guest -> open Gallery -> switch to My Works
+      await tester.tap(find.text('Continue as Guest'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Gallery'),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      await tester.tap(find.text('My Works (1)'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      // Tap saved work card -> opens clean modal bottom sheet preview
+      await tester.tap(find.text('Anime Illustration #1').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      expect(find.byKey(const ValueKey('sheet_my_work_preview')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('btn_work_preview_open_studio')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('btn_work_preview_download')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('btn_work_preview_send')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('btn_work_preview_fresh')),
+        findsOneWidget,
+      );
+
+      // Verify all 3 bottom tiles sit aligned on one horizontal row with equal widths
+      final dlRect = tester.getRect(
+        find.byKey(const ValueKey('btn_work_preview_download')),
+      );
+      final sendRect = tester.getRect(
+        find.byKey(const ValueKey('btn_work_preview_send')),
+      );
+      final freshRect = tester.getRect(
+        find.byKey(const ValueKey('btn_work_preview_fresh')),
+      );
+      expect((dlRect.top - sendRect.top).abs(), lessThan(1.0));
+      expect((sendRect.top - freshRect.top).abs(), lessThan(1.0));
+      expect((dlRect.width - sendRect.width).abs(), lessThan(2.0));
+      expect((sendRect.width - freshRect.width).abs(), lessThan(2.0));
+    },
+  );
+
+  testWidgets(
+    'Saved works preserve independent editable versions across Open Studio vs Color Fresh',
+    (WidgetTester tester) async {
+      final appState = AppStateController();
+      await appState.init();
+      await appState.continueAsGuest();
+
+      final ctrl = ColoringCanvasController(deferInitialLoad: true);
+      addTearDown(() {
+        ctrl.dispose();
+        appState.dispose();
+      });
+
+      GalleryArtwork? artV1;
+      GalleryArtwork? artV2;
+      int v1RedPixels = 0;
+      int v2BluePixels = 0;
+
+      await tester.runAsync(() async {
+        await ctrl.selectPage(0);
+        ctrl.setWorkspaceMode(WorkspaceMode.studio);
+        ctrl.setStayInsideLines(false);
+        ctrl.selectTool(BrushTool.pen);
+        ctrl.setBrushSize(40);
+        ctrl.setBrushOpacity(1.0);
+
+        // Save Version 1 with Crimson Red strokes
+        ctrl.selectSwatch(
+          const AppSwatch.solid(name: 'Red', color: Color(0xFFE11D48)),
+        );
+        ctrl.handlePointerDown(const Offset(512, 640));
+        ctrl.handlePointerMove(const Offset(580, 640));
+        ctrl.handlePointerUp();
+
+        final png1 = await ctrl.exportCompositePngBytes();
+        final snap1 = await ctrl.exportEditableSnapshot();
+        artV1 = await appState.saveArtworkToGallery(
+          pngBytes: png1!,
+          pageIndex: 0,
+          pageTitle: 'Version 1',
+          snapshot: snap1,
+        );
+
+        // Start Color Fresh (0% blank) and paint Version 2 with Sapphire Blue strokes
+        ctrl.resetPageToBlank(0);
+        expect(ctrl.layerForPage(0), isNull);
+
+        ctrl.selectSwatch(
+          const AppSwatch.solid(name: 'Blue', color: Color(0xFF2563EB)),
+        );
+        ctrl.handlePointerDown(const Offset(512, 700));
+        ctrl.handlePointerMove(const Offset(580, 700));
+        ctrl.handlePointerUp();
+
+        final png2 = await ctrl.exportCompositePngBytes();
+        final snap2 = await ctrl.exportEditableSnapshot();
+        artV2 = await appState.saveArtworkToGallery(
+          pngBytes: png2!,
+          pageIndex: 0,
+          pageTitle: 'Version 2',
+          snapshot: snap2,
+        );
+
+        // Reset canvas (simulating fresh/closed session) -> both saved versions remain
+        ctrl.resetPageToBlank(0);
+        expect(appState.gallery.length, 2);
+
+        // Reopen Version 1 via Open Studio -> Crimson Red pixels restored
+        final l1 = await appState.loadArtworkLayerBytes(artV1!);
+        expect(l1, isNotNull);
+        await ctrl.restoreSavedArtwork(artV1!, layerBytes: l1);
+        final bd1 = await ctrl.layerForPage(0)!.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        );
+        final rgba1 = bd1!.buffer.asUint8List();
+        for (int i = 0; i < rgba1.length; i += 4) {
+          if (rgba1[i + 3] > 200 && rgba1[i] > 180 && rgba1[i + 2] < 110) {
+            v1RedPixels++;
+          }
+        }
+
+        // Reopen Version 2 via Open Studio -> Sapphire Blue pixels restored (Version 1 untouched)
+        final l2 = await appState.loadArtworkLayerBytes(artV2!);
+        expect(l2, isNotNull);
+        await ctrl.restoreSavedArtwork(artV2!, layerBytes: l2);
+        final bd2 = await ctrl.layerForPage(0)!.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        );
+        final rgba2 = bd2!.buffer.asUint8List();
+        for (int i = 0; i < rgba2.length; i += 4) {
+          if (rgba2[i + 3] > 200 && rgba2[i + 2] > 180 && rgba2[i] < 100) {
+            v2BluePixels++;
+          }
+        }
+      });
+
+      expect(v1RedPixels, greaterThan(400));
+      expect(v2BluePixels, greaterThan(400));
+      expect(appState.gallery.length, 2);
+      // Stale numeric fallbackIndex (141) resolves by pageTitle back to the exact card outline
+      expect(
+        ColoringPages.resolvePageIndex(
+          pageTitle: 'Have the Sweetest Birthday!',
+          fallbackIndex: 141,
+        ),
+        ColoringPages.indexById('card_bday_sweetest'),
+      );
+    },
+  );
+
+  testWidgets(
+    'My Works shows colored pics, Templates shows virgin outlines, and Favorites shows both bookmarked colored & virgin pics',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1080, 2340);
+      tester.view.devicePixelRatio = 3.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      mockStorage['u_guest_cs_gallery_v1'] = jsonEncode([
+        {
+          'id': 'art_colored_1',
+          'pageIndex': 0,
+          'pageTitle': 'Anime Illustration #1',
+          'imagePath': '',
+          'createdAtIso': '2026-12-19T12:00:00.000',
+          'isFavorite': false,
+          'sourceTag': 'studio',
+          'isColored': true,
+        },
+        {
+          'id': 'art_colored_2',
+          'pageIndex': 1,
+          'pageTitle': 'Anime Illustration #2',
+          'imagePath': '',
+          'createdAtIso': '2026-12-19T11:59:30.000',
+          'isFavorite': false,
+          'sourceTag': 'studio',
+          'isColored': true,
+        },
+        {
+          'id': 'art_virgin_blank',
+          'pageIndex': 2,
+          'pageTitle': 'Anime Illustration #3',
+          'imagePath': '',
+          'createdAtIso': '2026-12-19T11:59:00.000',
+          'isFavorite': false,
+          'sourceTag': 'studio',
+          'isColored': false,
+        },
+      ]);
+      // Library-only bookmarked outline (never colored) must stay in My Library, NOT My Works -> Templates
+      mockStorage['u_guest_cs_bookmarked_pages_v1'] = jsonEncode([
+        ColoringPages.all[3].id,
+      ]);
+
+      await tester.pumpWidget(const ColoringStudioApp());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+
+      await tester.tap(find.text('Continue as Guest'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Gallery'),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      // Top My Works tab counts only colored works (2), not virgin blank entry
+      expect(find.text('My Works (2)'), findsWidgets);
+      await tester.tap(find.text('My Works (2)').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+
+      // Inside My Works: chips are My Works (2), Templates (2), Favorites (0)
+      expect(find.byKey(const ValueKey('works_chip_colored')), findsOneWidget);
+      expect(find.byKey(const ValueKey('works_chip_templates')), findsOneWidget);
+      expect(find.byKey(const ValueKey('works_chip_favorites')), findsOneWidget);
+      expect(find.text('Anime Illustration #1'), findsOneWidget);
+      expect(find.text('Anime Illustration #2'), findsOneWidget);
+      expect(find.text('Anime Illustration #3'), findsNothing);
+
+      // Bookmark colored work into Favorites
+      await tester.tap(find.byKey(const ValueKey('btn_fav_work_art_colored_1')));
+      await tester.pump(const Duration(milliseconds: 150));
+
+      // Switch to Templates -> shows ONLY virgin templates for colored works (2), NOT Library or uncolored saves
+      await tester.tap(find.byKey(const ValueKey('works_chip_templates')));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('TEMPLATE'), findsNWidgets(2));
+      expect(find.text('Anime Illustration #3'), findsNothing);
+      expect(find.text(ColoringPages.all[3].title), findsNothing);
+      final secondTemplateId = ColoringPages.all[1].id;
+      await tester.tap(
+        find.byKey(ValueKey('btn_fav_template_$secondTemplateId')),
+      );
+      await tester.pump(const Duration(milliseconds: 150));
+
+      // Switch to Favorites -> shows BOTH bookmarked colored work & bookmarked virgin template!
+      await tester.tap(find.byKey(const ValueKey('works_chip_favorites')));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('COLORED'), findsOneWidget);
+      expect(find.text('TEMPLATE'), findsOneWidget);
+      expect(find.text('Anime Illustration #1'), findsOneWidget);
+      expect(find.text('Anime Illustration #2'), findsOneWidget);
     },
   );
 }

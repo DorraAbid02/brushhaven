@@ -79,6 +79,28 @@ class ColoringPages {
     return idx >= 0 ? idx : 0;
   }
 
+  /// Resolves a saved work's canonical page index by stable [pageId] first, then exact/case-insensitive
+  /// [pageTitle] (migrating pre-existing works whose numeric index shifted when new assets were added),
+  /// falling back to [fallbackIndex].
+  static int resolvePageIndex({
+    String pageId = '',
+    String? pageTitle,
+    int fallbackIndex = 0,
+  }) {
+    if (pageId.isNotEmpty) {
+      final byId = all.indexWhere((p) => p.id == pageId);
+      if (byId >= 0) return byId;
+    }
+    final cleanTitle = pageTitle?.trim().toLowerCase() ?? '';
+    if (cleanTitle.isNotEmpty) {
+      final byTitle = all.indexWhere(
+        (p) => p.title.trim().toLowerCase() == cleanTitle,
+      );
+      if (byTitle >= 0) return byTitle;
+    }
+    return fallbackIndex.clamp(0, all.length - 1);
+  }
+
   static List<(int index, ColoringPageDef page)> forCategory(
     ColoringPageCategory? category,
   ) {

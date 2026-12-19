@@ -29,6 +29,7 @@ class AppStateController extends ChangeNotifier {
   static const _kPurchasedFeaturesKey = 'cs_purchased_features_v1';
   static const _kFeatureExpiriesKey = 'cs_feature_expiries_v1';
   static const _kBookmarkedPagesKey = 'cs_bookmarked_pages_v1';
+  static const _kFavoriteTemplatesKey = 'cs_favorite_templates_v1';
   static const _kPurchasedStoryPacksKey = 'cs_purchased_story_packs_v1';
   static const _kAppLanguageKey = 'cs_app_language_v1';
   static const _kSurfaceThemeKey = 'cs_surface_theme_v1';
@@ -48,6 +49,7 @@ class AppStateController extends ChangeNotifier {
     _kPurchasedFeaturesKey,
     _kFeatureExpiriesKey,
     _kBookmarkedPagesKey,
+    _kFavoriteTemplatesKey,
     _kPurchasedStoryPacksKey,
   ];
 
@@ -61,6 +63,8 @@ class AppStateController extends ChangeNotifier {
   AppSettings _settings = const AppSettings();
   final List<GalleryArtwork> _gallery = [];
   final Map<String, Uint8List> _inMemoryImages = {};
+  final Map<String, Uint8List> _inMemoryLayers = {};
+  int _artworkSaveSeq = 0;
 
   final Set<String> _completedChallengeDays = {};
   int _streakCount = 0;
@@ -73,6 +77,7 @@ class AppStateController extends ChangeNotifier {
   final Set<String> _purchasedFeatureIds = {};
   final Map<String, DateTime> _featureExpiries = {};
   final Set<String> _bookmarkedPageIds = {};
+  final Set<String> _favoriteTemplateIds = {};
   final Set<String> _purchasedStoryPackIds = {};
 
   bool get isInitialized => _initialized;
@@ -90,6 +95,7 @@ class AppStateController extends ChangeNotifier {
   Set<String> get coloredPageIds => Set.unmodifiable(_coloredPageIds);
   Set<String> get purchasedFeatureIds => Set.unmodifiable(_purchasedFeatureIds);
   Set<String> get bookmarkedPageIds => Set.unmodifiable(_bookmarkedPageIds);
+  Set<String> get favoriteTemplateIds => Set.unmodifiable(_favoriteTemplateIds);
   Set<String> get purchasedStoryPackIds =>
       canMakePurchases ? Set.unmodifiable(_purchasedStoryPackIds) : const {};
   bool get hasMonthlySubscription =>
@@ -443,6 +449,7 @@ class AppStateController extends ChangeNotifier {
   void _clearInMemoryUserState() {
     _gallery.clear();
     _inMemoryImages.clear();
+    _inMemoryLayers.clear();
     _completedChallengeDays.clear();
     _streakCount = 0;
     _lastChallengeDate = null;
@@ -453,6 +460,7 @@ class AppStateController extends ChangeNotifier {
     _purchasedFeatureIds.clear();
     _featureExpiries.clear();
     _bookmarkedPageIds.clear();
+    _favoriteTemplateIds.clear();
     _purchasedStoryPackIds.clear();
     _settings = AppSettings(
       language: _settings.language,
@@ -563,15 +571,32 @@ class AppStateController extends ChangeNotifier {
     final galleryRaw = await _getUserString(_kGalleryKey, user);
     if (galleryRaw != null) {
       final list = jsonDecode(galleryRaw) as List<dynamic>;
-      _gallery.addAll(
-        list.map((e) => GalleryArtwork.fromJson(e as Map<String, dynamic>)),
-      );
+      for (final raw in list) {
+        final art = GalleryArtwork.fromJson(raw as Map<String, dynamic>);
+        final resolvedIdx = ColoringPages.resolvePageIndex(
+          pageId: art.pageId,
+          pageTitle: art.pageTitle,
+          fallbackIndex: art.pageIndex,
+        );
+        final resolvedId = ColoringPages.all[resolvedIdx].id;
+        _gallery.add(
+          (resolvedIdx != art.pageIndex || art.pageId != resolvedId)
+              ? art.copyWith(pageIndex: resolvedIdx, pageId: resolvedId)
+              : art,
+        );
+      }
       if (kIsWeb) {
         for (final art in _gallery) {
           final b64 = await _getString('cs_img_${art.id}');
           if (b64 != null && b64.isNotEmpty) {
             try {
               _inMemoryImages[art.id] = base64Decode(b64);
+            } catch (_) {}
+          }
+          final layerB64 = await _getString('cs_layer_${art.id}');
+          if (layerB64 != null && layerB64.isNotEmpty) {
+            try {
+              _inMemoryLayers[art.id] = base64Decode(layerB64);
             } catch (_) {}
           }
         }
@@ -640,6 +665,14 @@ class AppStateController extends ChangeNotifier {
     if (bookmarkedRaw != null) {
       final list = (jsonDecode(bookmarkedRaw) as List<dynamic>).cast<String>();
       _bookmarkedPageIds.addAll(list);
+    }
+
+    final favTemplatesRaw =
+        await _getUserString(_kFavoriteTemplatesKey, user);
+    if (favTemplatesRaw != null) {
+      final list =
+          (jsonDecode(favTemplatesRaw) as List<dynamic>).cast<String>();
+      _favoriteTemplateIds.addAll(list);
     }
 
     final storyPacksRaw =
@@ -852,34 +885,89 @@ class AppStateController extends ChangeNotifier {
 
   Uint8List? getInMemoryArtworkBytes(String id) => _inMemoryImages[id];
 
+  Future<Uint8List?> loadArtworkCompositeBytes(GalleryArtwork item) async {
+    return _inMemoryImages[item.id] ??
+        await readSavedArtworkFileBytes(item.imagePath);
+  }
+
+  Future<Uint8List?> loadArtworkLayerBytes(GalleryArtwork item) async {
+    final mem = _inMemoryLayers[item.id];
+    if (mem != null) return mem;
+    if (item.layerPath.isNotEmpty) {
+      final disk = await readSavedArtworkFileBytes(item.layerPath);
+      if (disk != null) {
+        _inMemoryLayers[item.id] = disk;
+        return disk;
+      }
+    }
+    return null;
+  }
+
   Future<GalleryArtwork> saveArtworkToGallery({
     required Uint8List pngBytes,
     required int pageIndex,
     required String pageTitle,
     String sourceTag = 'studio',
+    EditableCanvasSnapshot? snapshot,
   }) async {
-    final id = 'art_${DateTime.now().millisecondsSinceEpoch}';
+    final id = 'art_${DateTime.now().millisecondsSinceEpoch}_${++_artworkSaveSeq}';
     String savedPath = '';
+    String savedLayerPath = '';
     if (!kIsWeb && _filesDirPath != null && _filesDirPath!.isNotEmpty) {
       savedPath = await saveGalleryImageFile(
         filesDirPath: _filesDirPath!,
         id: id,
         pngBytes: pngBytes,
       );
+      if (snapshot?.paintLayerBytes != null) {
+        savedLayerPath = await saveGalleryImageFile(
+          filesDirPath: _filesDirPath!,
+          id: '${id}_layer',
+          pngBytes: snapshot!.paintLayerBytes!,
+        );
+      }
     }
     _inMemoryImages[id] = pngBytes;
+    if (snapshot?.paintLayerBytes != null) {
+      _inMemoryLayers[id] = snapshot!.paintLayerBytes!;
+    }
     if (kIsWeb) {
       await _setString('cs_img_$id', base64Encode(pngBytes));
+      if (snapshot?.paintLayerBytes != null) {
+        await _setString(
+          'cs_layer_$id',
+          base64Encode(snapshot!.paintLayerBytes!),
+        );
+      }
     }
+
+    final isColored = snapshot == null
+        ? true
+        : (snapshot.paintLayerBytes != null || snapshot.stickers.isNotEmpty);
+
+    final safeIdx = ColoringPages.resolvePageIndex(
+      pageTitle: pageTitle,
+      fallbackIndex: pageIndex,
+    );
+    final resolvedPageId = ColoringPages.all[safeIdx].id;
 
     final artwork = GalleryArtwork(
       id: id,
-      pageIndex: pageIndex,
+      pageIndex: safeIdx,
+      pageId: resolvedPageId,
       pageTitle: pageTitle,
       imagePath: savedPath,
       createdAtIso: DateTime.now().toIso8601String(),
       isFavorite: false,
       sourceTag: sourceTag,
+      isColored: isColored,
+      layerPath: savedLayerPath,
+      paperColorValue: snapshot?.paperColorValue,
+      paperTextureIndex: snapshot?.paperTextureIndex,
+      finishingEffectIndex: snapshot?.finishingEffectIndex,
+      effectIntensity: snapshot?.effectIntensity,
+      canvasPresetIndex: snapshot?.canvasPresetIndex,
+      stickersJson: snapshot?.stickers ?? const <Map<String, dynamic>>[],
     );
     _gallery.insert(0, artwork);
     await _persistGallery();
@@ -889,6 +977,22 @@ class AppStateController extends ChangeNotifier {
       notifyListeners();
     }
     return artwork;
+  }
+
+  bool isTemplateFavorited(String pageId) =>
+      _favoriteTemplateIds.contains(pageId);
+
+  Future<void> toggleFavoriteTemplate(String pageId) async {
+    if (_favoriteTemplateIds.contains(pageId)) {
+      _favoriteTemplateIds.remove(pageId);
+    } else {
+      _favoriteTemplateIds.add(pageId);
+    }
+    await _setUserString(
+      _kFavoriteTemplatesKey,
+      jsonEncode(_favoriteTemplateIds.toList()),
+    );
+    notifyListeners();
   }
 
   Future<void> toggleFavoriteArtwork(String id) async {
@@ -904,10 +1008,17 @@ class AppStateController extends ChangeNotifier {
     if (idx < 0) return;
     final removed = _gallery.removeAt(idx);
     _inMemoryImages.remove(id);
+    _inMemoryLayers.remove(id);
     if (kIsWeb) {
       await _removeKey('cs_img_$id');
-    } else if (removed.imagePath.isNotEmpty) {
-      await deleteGalleryImageFile(removed.imagePath);
+      await _removeKey('cs_layer_$id');
+    } else {
+      if (removed.imagePath.isNotEmpty) {
+        await deleteGalleryImageFile(removed.imagePath);
+      }
+      if (removed.layerPath.isNotEmpty) {
+        await deleteGalleryImageFile(removed.layerPath);
+      }
     }
     await _persistGallery();
     notifyListeners();

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import '../l10n/app_strings.dart';
 import '../theme/art_desk_theme.dart';
@@ -294,55 +295,134 @@ class GalleryArtwork {
   const GalleryArtwork({
     required this.id,
     required this.pageIndex,
+    this.pageId = '',
     required this.pageTitle,
     required this.imagePath,
     required this.createdAtIso,
     required this.isFavorite,
     required this.sourceTag,
+    this.isColored,
+    this.layerPath = '',
+    this.paperColorValue,
+    this.paperTextureIndex,
+    this.finishingEffectIndex,
+    this.effectIntensity,
+    this.canvasPresetIndex,
+    this.stickersJson = const <Map<String, dynamic>>[],
   });
 
   final String id;
   final int pageIndex;
+  final String pageId;
   final String pageTitle;
   final String imagePath;
   final String createdAtIso;
   final bool isFavorite;
   final String sourceTag; // 'studio', 'daily', 'event'
+  final bool? isColored;
+  final String layerPath;
+  final int? paperColorValue;
+  final int? paperTextureIndex;
+  final int? finishingEffectIndex;
+  final double? effectIntensity;
+  final int? canvasPresetIndex;
+  final List<Map<String, dynamic>> stickersJson;
+
+  bool get isColoredWork {
+    if (isColored != null) return isColored!;
+    if (paperColorValue == null) return true;
+    return layerPath.isNotEmpty || stickersJson.isNotEmpty;
+  }
 
   GalleryArtwork copyWith({
     bool? isFavorite,
+    int? pageIndex,
+    String? pageId,
   }) {
     return GalleryArtwork(
       id: id,
-      pageIndex: pageIndex,
+      pageIndex: pageIndex ?? this.pageIndex,
+      pageId: pageId ?? this.pageId,
       pageTitle: pageTitle,
       imagePath: imagePath,
       createdAtIso: createdAtIso,
       isFavorite: isFavorite ?? this.isFavorite,
       sourceTag: sourceTag,
+      isColored: isColored,
+      layerPath: layerPath,
+      paperColorValue: paperColorValue,
+      paperTextureIndex: paperTextureIndex,
+      finishingEffectIndex: finishingEffectIndex,
+      effectIntensity: effectIntensity,
+      canvasPresetIndex: canvasPresetIndex,
+      stickersJson: stickersJson,
     );
   }
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'pageIndex': pageIndex,
+        if (pageId.isNotEmpty) 'pageId': pageId,
         'pageTitle': pageTitle,
         'imagePath': imagePath,
         'createdAtIso': createdAtIso,
         'isFavorite': isFavorite,
         'sourceTag': sourceTag,
+        if (isColored != null) 'isColored': isColored,
+        if (layerPath.isNotEmpty) 'layerPath': layerPath,
+        if (paperColorValue != null) 'paperColorValue': paperColorValue,
+        if (paperTextureIndex != null) 'paperTextureIndex': paperTextureIndex,
+        if (finishingEffectIndex != null)
+          'finishingEffectIndex': finishingEffectIndex,
+        if (effectIntensity != null) 'effectIntensity': effectIntensity,
+        if (canvasPresetIndex != null) 'canvasPresetIndex': canvasPresetIndex,
+        if (stickersJson.isNotEmpty) 'stickersJson': stickersJson,
       };
 
   factory GalleryArtwork.fromJson(Map<String, dynamic> json) => GalleryArtwork(
         id: json['id'] as String? ?? '',
         pageIndex: json['pageIndex'] as int? ?? 0,
+        pageId: json['pageId'] as String? ?? '',
         pageTitle: json['pageTitle'] as String? ?? 'Artwork',
         imagePath: json['imagePath'] as String? ?? '',
         createdAtIso:
             json['createdAtIso'] as String? ?? DateTime.now().toIso8601String(),
         isFavorite: json['isFavorite'] as bool? ?? false,
         sourceTag: json['sourceTag'] as String? ?? 'studio',
+        isColored: json['isColored'] as bool?,
+        layerPath: json['layerPath'] as String? ?? '',
+        paperColorValue: json['paperColorValue'] as int?,
+        paperTextureIndex: json['paperTextureIndex'] as int?,
+        finishingEffectIndex: json['finishingEffectIndex'] as int?,
+        effectIntensity: (json['effectIntensity'] as num?)?.toDouble(),
+        canvasPresetIndex: json['canvasPresetIndex'] as int?,
+        stickersJson: (json['stickersJson'] as List<dynamic>?)
+                ?.whereType<Map<String, dynamic>>()
+                .toList(growable: false) ??
+            const <Map<String, dynamic>>[],
       );
+}
+
+/// Captures the editable paint layer, paper/finish settings, and placed stickers
+/// so reopening any saved version in My Works restores full editing state.
+class EditableCanvasSnapshot {
+  const EditableCanvasSnapshot({
+    this.paintLayerBytes,
+    required this.paperColorValue,
+    required this.paperTextureIndex,
+    required this.finishingEffectIndex,
+    required this.effectIntensity,
+    required this.canvasPresetIndex,
+    required this.stickers,
+  });
+
+  final Uint8List? paintLayerBytes;
+  final int paperColorValue;
+  final int paperTextureIndex;
+  final int finishingEffectIndex;
+  final double effectIntensity;
+  final int canvasPresetIndex;
+  final List<Map<String, dynamic>> stickers;
 }
 
 class DailyChallengeDef {

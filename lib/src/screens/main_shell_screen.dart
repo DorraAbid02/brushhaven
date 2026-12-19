@@ -5,6 +5,7 @@ import '../data/events_and_challenges_data.dart';
 import '../engine/app_state_controller.dart';
 import '../engine/canvas_controller.dart';
 import '../l10n/app_strings.dart';
+import '../models/app_models.dart';
 import '../models/coloring_models.dart';
 import '../theme/app_theme.dart';
 import '../theme/seasonal_atmosphere.dart';
@@ -41,6 +42,7 @@ class _MainShellScreenState extends State<MainShellScreen>
   final Set<int> _mountedTabs = <int>{0};
   final ValueNotifier<bool> _isScrollingNotifier = ValueNotifier<bool>(false);
   Timer? _scrollIdleTimer;
+  bool _isOpeningSavedWork = false;
   late final AnimationController _tabFadeCtrl;
   late final Animation<double> _tabFadeAnim;
   late final List<ScrollController> _tabScrollControllers =
@@ -186,6 +188,37 @@ class _MainShellScreenState extends State<MainShellScreen>
     );
   }
 
+  Future<void> _openSavedArtworkInStudio(GalleryArtwork item) async {
+    if (_isOpeningSavedWork) return;
+    _isOpeningSavedWork = true;
+    try {
+      final layerBytes = await widget.appState.loadArtworkLayerBytes(item);
+      final compositeBytes = layerBytes == null
+          ? await widget.appState.loadArtworkCompositeBytes(item)
+          : null;
+      if (!mounted) return;
+      await widget.canvasController.restoreSavedArtwork(
+        item,
+        layerBytes: layerBytes,
+        compositeFallbackBytes: compositeBytes,
+      );
+      if (!mounted) return;
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => ColoringStudioScreen(
+            canvasController: widget.canvasController,
+            appState: widget.appState,
+            themeController: widget.themeController,
+            atmosphere: widget.atmosphere,
+            sourceTag: item.sourceTag,
+          ),
+        ),
+      );
+    } finally {
+      _isOpeningSavedWork = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = widget.themeController.colors;
@@ -234,6 +267,7 @@ class _MainShellScreenState extends State<MainShellScreen>
             atmosphere: widget.atmosphere,
             onOpenPageInStudio: (pageIndex) =>
                 _openStudio(pageIndex: pageIndex),
+            onOpenSavedArtworkInStudio: _openSavedArtworkInStudio,
             onOpenAccount: () => _selectTab(4),
             onSwitchToStore: () => _selectTab(0),
             scrollController: _tabScrollControllers[3],

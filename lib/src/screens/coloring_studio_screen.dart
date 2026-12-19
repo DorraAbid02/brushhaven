@@ -239,6 +239,8 @@ class _ColoringStudioScreenState extends State<ColoringStudioScreen> {
       Navigator.of(context).pop();
     } else if (action == 'save_exit') {
       final bytes = await widget.canvasController.exportCompositePngBytes();
+      await Future<void>.delayed(Duration.zero);
+      final snapshot = await widget.canvasController.exportEditableSnapshot();
       if (bytes != null) {
         final page = widget.canvasController.currentPage;
         await widget.appState.saveArtworkToGallery(
@@ -246,6 +248,7 @@ class _ColoringStudioScreenState extends State<ColoringStudioScreen> {
           pageIndex: widget.canvasController.pageIndex,
           pageTitle: page.title,
           sourceTag: widget.sourceTag,
+          snapshot: snapshot,
         );
       }
       if (mounted) Navigator.of(context).pop();
@@ -428,6 +431,8 @@ class _ColoringStudioScreenState extends State<ColoringStudioScreen> {
     if (_isSaving) return;
     setState(() => _isSaving = true);
     final bytes = await widget.canvasController.exportCompositePngBytes();
+    await Future<void>.delayed(Duration.zero);
+    final snapshot = await widget.canvasController.exportEditableSnapshot();
     if (!mounted) return;
     setState(() => _isSaving = false);
 
@@ -442,6 +447,7 @@ class _ColoringStudioScreenState extends State<ColoringStudioScreen> {
         pageIndex: widget.canvasController.pageIndex,
         pageTitle: page.title,
         sourceTag: widget.sourceTag,
+        snapshot: snapshot,
       );
       if (widget.challengeMode) {
         await widget.appState.markTodayChallengeCompleted();
